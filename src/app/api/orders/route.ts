@@ -1,0 +1,36 @@
+import type { NextRequest } from 'next/server'
+import {
+  apiSuccess,
+  apiValidationError,
+  handleApiError,
+  requireApiAuth,
+} from '@/lib/api/response'
+import { listOrdersQuerySchema } from '@/lib/validations/order.schema'
+import { listOrders } from '@/services/order.service'
+
+export async function GET(request: NextRequest) {
+  try {
+    await requireApiAuth()
+
+    const rawQuery = {
+      search: request.nextUrl.searchParams.get('search') ?? undefined,
+      financial_status:
+        request.nextUrl.searchParams.get('financial_status') ?? undefined,
+      return_disposition_status:
+        request.nextUrl.searchParams.get('return_disposition_status') ??
+        undefined,
+      page: request.nextUrl.searchParams.get('page') ?? undefined,
+      limit: request.nextUrl.searchParams.get('limit') ?? undefined,
+    }
+
+    const parsed = listOrdersQuerySchema.safeParse(rawQuery)
+    if (!parsed.success) {
+      return apiValidationError(parsed.error)
+    }
+
+    const result = await listOrders(parsed.data)
+    return apiSuccess(result.items, 200, result.meta)
+  } catch (error) {
+    return handleApiError(error)
+  }
+}
