@@ -313,6 +313,10 @@ export async function hydrateAndSyncBostaDelivery(
       .eq('id', orderId)
   }
 
+  if (!orderId) {
+    throw new Error(`Unable to resolve order for Bosta delivery ${resolvedTracking}`)
+  }
+
   // 2. Preserve original_cod on RTO mutations & upsert bosta_shipments
   const { data: existingShipment } = await supabase
     .from('bosta_shipments')

@@ -382,7 +382,6 @@ export default function ProductDetailManager({
         setSizeError(getReadableApiError(json.error, 'Unable to delete size.'))
         return
       }
-      setEditingSizeId(null)
       await fetchProduct()
     } catch {
       setSizeError('Unable to reach the server. Please try again.')
@@ -449,7 +448,6 @@ export default function ProductDetailManager({
         setColorError(getReadableApiError(json.error, 'Unable to delete color.'))
         return
       }
-      setEditingColorId(null)
       await fetchProduct()
     } catch {
       setColorError('Unable to reach the server. Please try again.')
