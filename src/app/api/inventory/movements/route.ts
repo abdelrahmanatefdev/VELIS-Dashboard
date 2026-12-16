@@ -1,4 +1,4 @@
-import type { NextRequest } from 'next/server'
+import { connection, type NextRequest } from 'next/server'
 import {
   apiSuccess,
   apiValidationError,
@@ -9,6 +9,7 @@ import { listMovementsQuerySchema } from '@/lib/validations/inventory.schema'
 import { listInventoryMovements } from '@/services/inventory.service'
 
 export async function GET(request: NextRequest) {
+  await connection()
   try {
     await requireApiAuth()
 
