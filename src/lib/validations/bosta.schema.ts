@@ -35,7 +35,7 @@ export const listBostaDeliveriesQuerySchema = z.object({
     )
     .optional(),
   page: z.coerce.number().int().min(1).optional(),
-  limit: z.coerce.number().int().min(1).max(50).optional(),
+  limit: z.coerce.number().int().min(1).max(180).optional(),
 })
 
 export const searchBostaDeliveriesBodySchema = z.object({
@@ -45,7 +45,7 @@ export const searchBostaDeliveriesBodySchema = z.object({
   businessReference: z.string().trim().max(200).optional(),
   stateCodes: z.array(z.string().trim().min(1)).optional(),
   page: z.number().int().min(1).optional(),
-  limit: z.number().int().min(1).max(50).optional(),
+  limit: z.number().int().min(1).max(180).optional(),
 })
 
 export const listBostaTransactionsQuerySchema = z.object({

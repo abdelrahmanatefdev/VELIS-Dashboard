@@ -34,13 +34,13 @@ export async function listOrders(query: z.infer<typeof listOrdersQuerySchema>) {
   const supabase = await createClient()
   const from = (query.page - 1) * query.limit
   const to = from + query.limit - 1
+  const orderSelect = query.state_value
+    ? '*, shipments:bosta_shipments!inner(id, tracking_number, type, state_code, state_value, current_cod, original_cod, is_wallet_settled), items:order_items(id, variant_id, quantity, item_status, is_stock_deducted, return_disposition)'
+    : '*, shipments:bosta_shipments(id, tracking_number, type, state_code, state_value, current_cod, original_cod, is_wallet_settled), items:order_items(id, variant_id, quantity, item_status, is_stock_deducted, return_disposition)'
 
   let dbQuery = supabase
     .from('shopify_orders')
-    .select(
-      '*, shipments:bosta_shipments(id, tracking_number, type, state_code, state_value, current_cod, original_cod, is_wallet_settled), items:order_items(id, variant_id, quantity, item_status, is_stock_deducted, return_disposition)',
-      { count: 'exact' }
-    )
+    .select(orderSelect, { count: 'exact' })
     .order('created_at', { ascending: false })
     .range(from, to)
 
@@ -52,6 +52,9 @@ export async function listOrders(query: z.infer<typeof listOrdersQuerySchema>) {
       'return_disposition_status',
       query.return_disposition_status
     )
+  }
+  if (query.state_value) {
+    dbQuery = dbQuery.eq('shipments.state_value', query.state_value)
   }
   if (query.search) {
     dbQuery = dbQuery.or(

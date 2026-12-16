@@ -44,6 +44,13 @@ type BostaShipment = {
   cashout_tx_id: string | null
   delivery_attempts: number
   last_exception_reason: string | null
+  timeline: Array<{
+    value?: string
+    code?: number
+    done?: boolean
+    date?: string
+    desc?: string
+  }> | null
 }
 
 type OrderTransaction = {
@@ -568,6 +575,39 @@ export default function OrderDetailManager({ orderId }: { orderId: string }) {
                   <p className="font-mono text-[10px] text-[#2A040C]/60">
                     {s.cashout_tx_id}
                   </p>
+                )}
+              </div>
+              <div className="sm:col-span-4">
+                {s.timeline?.length ? (
+                  <div className="rounded-xl border border-[#6D0B1E]/10 bg-white p-4 sm:p-5">
+                    <div className="mb-4 flex items-center justify-between gap-3">
+                      <div>
+                        <p className="font-bold text-[#2A040C]">Delivery timeline</p>
+                        <p className="mt-0.5 text-[10px] text-[#6D0B1E]/55">Events in Bosta response order</p>
+                      </div>
+                      <span className="rounded-full bg-[#6D0B1E]/[0.07] px-2.5 py-1 text-[10px] font-semibold text-[#6D0B1E]">{s.timeline.length} events</span>
+                    </div>
+                    <ol className="space-y-0">
+                      {s.timeline.map((event, index) => (
+                        <li key={`${s.id}-${event.code ?? 'event'}-${event.date ?? index}-${index}`} className="relative flex gap-3 pb-4 last:pb-0">
+                          {index < s.timeline!.length - 1 && <span className="absolute left-[5px] top-3 h-full w-px bg-[#6D0B1E]/15" />}
+                          <span className={`relative mt-1 h-3 w-3 shrink-0 rounded-full border-2 ${event.done ? 'border-[#6D0B1E] bg-[#6D0B1E]' : 'border-[#6D0B1E]/25 bg-white'}`} />
+                          <div className="flex min-w-0 flex-1 flex-col justify-between gap-1 sm:flex-row sm:gap-4">
+                            <div className="min-w-0">
+                              <p className="font-semibold capitalize text-[#2A040C]">{(event.value ?? 'Shipment update').replaceAll('_', ' ')}</p>
+                              {event.desc && <p className="mt-0.5 text-[#2A040C]/60">{event.desc}</p>}
+                            </div>
+                            <time className={`shrink-0 text-[10px] ${event.date ? 'text-[#6D0B1E]/60' : 'font-medium text-amber-700'}`}>{event.date ? new Date(event.date).toLocaleString() : 'Pending'}</time>
+                          </div>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-dashed border-[#6D0B1E]/15 bg-white/70 p-4">
+                    <p className="font-semibold text-[#2A040C]">Delivery timeline</p>
+                    <p className="mt-1 text-xs text-[#2A040C]/55">Timeline will appear after the next Bosta sync.</p>
+                  </div>
                 )}
               </div>
             </div>

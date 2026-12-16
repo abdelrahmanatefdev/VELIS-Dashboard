@@ -20,6 +20,7 @@ export async function GET(request: NextRequest) {
       return_disposition_status:
         request.nextUrl.searchParams.get('return_disposition_status') ??
         undefined,
+      state_value: request.nextUrl.searchParams.get('state_value') ?? undefined,
       page: request.nextUrl.searchParams.get('page') ?? undefined,
       limit: request.nextUrl.searchParams.get('limit') ?? undefined,
     }

@@ -1,11 +1,12 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import {
   getReadableApiError,
   type ApiErrorPayload,
 } from '@/lib/api/client-error'
+import { BOSTA_STATE_CODES } from '@/lib/bosta/states'
 
 type OrderListItem = {
   id: string
@@ -40,10 +41,120 @@ type OrderListItem = {
   }
 }
 
+type FilterOption = { value: string; label: string }
+
+function OrdersFilterDropdown({
+  label,
+  value,
+  placeholder,
+  options,
+  onChange,
+}: {
+  label: string
+  value: string
+  placeholder: string
+  options: FilterOption[]
+  onChange: (value: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const selectedLabel =
+    options.find((option) => option.value === value)?.label ?? placeholder
+
+  useEffect(() => {
+    if (!open) return
+
+    function closeOnOutsideClick(event: MouseEvent) {
+      if (
+        event.target instanceof Node &&
+        !rootRef.current?.contains(event.target)
+      ) {
+        setOpen(false)
+      }
+    }
+
+    document.addEventListener('mousedown', closeOnOutsideClick)
+    return () => document.removeEventListener('mousedown', closeOnOutsideClick)
+  }, [open])
+
+  return (
+    <div ref={rootRef} className="relative min-w-0">
+      <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-[#6D0B1E]/65">
+        {label}
+      </span>
+      <button
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((current) => !current)}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') setOpen(false)
+        }}
+        className={`flex h-12 w-full items-center justify-between gap-3 rounded-2xl border px-4 text-left text-sm font-normal outline-none transition focus-visible:ring-2 focus-visible:ring-[#6D0B1E]/20 ${open
+            ? 'border-[#6D0B1E] bg-white text-[#480512] shadow-[0_0_0_3px_rgba(109,11,30,0.08)]'
+            : 'border-[#6D0B1E]/15 bg-[#FAF7F8] text-[#2A040C] hover:border-[#6D0B1E]/35 hover:bg-white'
+          }`}
+      >
+        <span className="min-w-0 truncate">{selectedLabel}</span>
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 20 20"
+          fill="none"
+          className={`h-4 w-4 shrink-0 text-[#6D0B1E] transition-transform ${open ? 'rotate-180' : ''}`}
+        >
+          <path d="m5 7.5 5 5 5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+
+      {open && (
+        <div className="absolute left-0 right-0 top-full z-40 mt-2 max-h-72 overflow-y-auto rounded-2xl border border-[#6D0B1E]/15 bg-white p-1.5 shadow-[0_16px_40px_rgba(42,4,12,0.18)]">
+          <div role="listbox" aria-label={label} className="space-y-1">
+            {[{ value: '', label: placeholder }, ...options].map((option) => {
+              const active = option.value === value
+              return (
+                <button
+                  key={option.value || '__all__'}
+                  type="button"
+                  role="option"
+                  aria-selected={active}
+                  onClick={() => {
+                    onChange(option.value)
+                    setOpen(false)
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape') setOpen(false)
+                  }}
+                  className={`flex min-h-11 w-full items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm transition ${active
+                      ? 'bg-[#6D0B1E] font-semibold text-white'
+                      : 'text-[#3D0612] hover:bg-[#F6EEF0] focus-visible:bg-[#F6EEF0] focus-visible:outline-none'
+                    }`}
+                >
+                  <span className="truncate">{option.label}</span>
+                  {active && (
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 20 20"
+                      fill="none"
+                      className="h-4 w-4 shrink-0"
+                    >
+                      <path d="m4 10 4 4 8-8" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  )}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function OrdersManager() {
   const [orders, setOrders] = useState<OrderListItem[]>([])
   const [search, setSearch] = useState('')
   const [dispositionFilter, setDispositionFilter] = useState('')
+  const [stateValueFilter, setStateValueFilter] = useState('')
   const [loading, setLoading] = useState(true)
   const [syncing, setSyncing] = useState(false)
   const [error, setError] = useState('')
@@ -58,6 +169,7 @@ export default function OrdersManager() {
       if (dispositionFilter) {
         params.set('return_disposition_status', dispositionFilter)
       }
+      if (stateValueFilter) params.set('state_value', stateValueFilter)
 
       const res = await fetch(`/api/orders?${params.toString()}`, {
         cache: 'no-store',
@@ -79,7 +191,7 @@ export default function OrdersManager() {
     } finally {
       setLoading(false)
     }
-  }, [dispositionFilter, search])
+  }, [dispositionFilter, search, stateValueFilter])
 
   useEffect(() => {
     let cancelled = false
@@ -89,6 +201,7 @@ export default function OrdersManager() {
       if (dispositionFilter) {
         params.set('return_disposition_status', dispositionFilter)
       }
+      if (stateValueFilter) params.set('state_value', stateValueFilter)
 
       try {
         const res = await fetch(`/api/orders?${params.toString()}`, {
@@ -118,7 +231,7 @@ export default function OrdersManager() {
     return () => {
       cancelled = true
     }
-  }, [dispositionFilter, search])
+  }, [dispositionFilter, search, stateValueFilter])
 
   async function handleSyncFromBosta() {
     setSyncing(true)
@@ -128,7 +241,7 @@ export default function OrdersManager() {
       const res = await fetch('/api/bosta/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ limit: 50 }),
+        body: JSON.stringify({ limit: 180 }),
       })
       const json = (await res.json()) as {
         success: boolean
@@ -174,23 +287,39 @@ export default function OrdersManager() {
       </div>
 
       {/* Filters */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-[#6D0B1E]/10 bg-white p-4 shadow-xs sm:flex-row">
-        <input
-          type="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search order #, customer name, or phone..."
-          className="flex-1 rounded-xl border border-[#6D0B1E]/15 bg-[#FAF7F8] px-3.5 py-2 text-sm outline-none focus:border-[#6D0B1E] focus:bg-white"
-        />
-        <select
+      <div className="grid grid-cols-1 gap-3 rounded-2xl border border-[#6D0B1E]/10 bg-white p-4 shadow-xs sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_220px_220px]">
+        <label className="block min-w-0 sm:col-span-2 lg:col-span-1">
+          <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-[#6D0B1E]/65">
+            Search orders
+          </span>
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Order #, customer name, or phone..."
+            className="h-12 w-full min-w-0 rounded-2xl border border-[#6D0B1E]/15 bg-[#FAF7F8] px-4 text-sm text-[#2A040C] outline-none transition placeholder:text-[#6D0B1E]/45 hover:border-[#6D0B1E]/30 focus:border-[#6D0B1E] focus:bg-white focus:ring-2 focus:ring-[#6D0B1E]/10"
+          />
+        </label>
+        <OrdersFilterDropdown
+          label="Return status"
           value={dispositionFilter}
-          onChange={(e) => setDispositionFilter(e.target.value)}
-          className="rounded-xl border border-[#6D0B1E]/15 bg-[#FAF7F8] px-3.5 py-2 text-sm outline-none focus:border-[#6D0B1E]"
-        >
-          <option value="">All return states</option>
-          <option value="pending">Pending Return Disposition</option>
-          <option value="resolved">Resolved Returns</option>
-        </select>
+          placeholder="All return states"
+          options={[
+            { value: 'pending', label: 'Pending disposition' },
+            { value: 'resolved', label: 'Resolved returns' },
+          ]}
+          onChange={setDispositionFilter}
+        />
+        <OrdersFilterDropdown
+          label="Bosta state"
+          value={stateValueFilter}
+          placeholder="All Bosta states"
+          options={Object.values(BOSTA_STATE_CODES).map((state) => ({
+            value: state.name,
+            label: state.name,
+          }))}
+          onChange={setStateValueFilter}
+        />
       </div>
 
       {error && (

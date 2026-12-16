@@ -377,6 +377,7 @@ export async function hydrateAndSyncBostaDelivery(
           d.exceptionCode !== undefined ? asNumber(d.exceptionCode, 0) : null,
         last_exception_reason: asString(d.exceptionReason),
         attempts_history: d.attempts ?? null,
+        timeline: Array.isArray(d.timeline) ? d.timeline : [],
         star_name: asString(d.starName),
         star_phone: asString(d.starPhone),
         forward_specs: d.specs ?? null,

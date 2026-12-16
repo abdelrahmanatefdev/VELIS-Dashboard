@@ -6,9 +6,12 @@ import LogoutButton from '@/components/auth/logout-button'
 
 const NAV_ITEMS = [
   { label: 'Products', href: '/dashboard/products' },
+  { label: 'Sales', href: '/dashboard/sales' },
   { label: 'Orders', href: '/dashboard/orders' },
   { label: 'Stock', href: '/dashboard/stock' },
   { label: 'Inventory', href: '/dashboard/inventory' },
+  { label: 'Transactions', href: '/dashboard/financial-transactions' },
+  { label: 'Settings', href: '/dashboard/settings' },
   { label: 'Bosta Test', href: '/dashboard/bosta' },
 ]
 

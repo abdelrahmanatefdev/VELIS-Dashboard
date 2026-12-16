@@ -9,6 +9,7 @@ export const listOrdersQuerySchema = z.object({
   return_disposition_status: z
     .enum(['none', 'pending', 'resolved'])
     .optional(),
+  state_value: z.string().trim().min(1).max(100).optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(500).default(25),
 })
