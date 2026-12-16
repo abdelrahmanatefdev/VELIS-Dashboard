@@ -35,8 +35,8 @@ async function AuthenticatedDashboardShell({
     <div className="flex min-h-screen flex-col bg-[#FAF7F8] text-[#2A040C] md:flex-row">
       <DashboardSidebar userEmail={user.email} />
 
-      <main className="flex-1 overflow-y-auto px-6 py-8 lg:px-10">
-        <div className="mx-auto max-w-6xl">{children}</div>
+      <main className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-4 py-6 sm:px-6 sm:py-8 lg:px-10">
+        <div className="mx-auto w-full min-w-0 max-w-6xl">{children}</div>
       </main>
     </div>
   )

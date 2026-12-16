@@ -22,21 +22,21 @@ export default function DashboardSidebar({
   return (
     <>
       {/* Mobile Header */}
-      <header className="flex items-center justify-between border-b border-[#6D0B1E]/15 bg-[#3D0612] px-4 py-3 text-white md:hidden">
+      <header className="flex w-full min-w-0 flex-wrap items-center justify-between gap-y-2 border-b border-[#6D0B1E]/15 bg-[#3D0612] px-4 py-3 text-white md:hidden">
         <Link
           href="/dashboard"
-          className="text-base font-bold tracking-[0.22em] text-white"
+          className="shrink-0 text-base font-bold tracking-[0.22em] text-white"
         >
           VELIS
         </Link>
-        <nav className="flex items-center gap-2 text-xs font-medium">
+        <nav className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1 text-[11px] font-medium">
           {NAV_ITEMS.map((item) => {
             const active = pathname.startsWith(item.href)
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`rounded-lg px-2.5 py-1.5 transition ${
+                className={`shrink-0 rounded-lg px-1.5 py-1.5 transition ${
                   active
                     ? 'bg-white text-[#480512]'
                     : 'text-white/80 hover:bg-white/10 hover:text-white'

@@ -663,14 +663,9 @@ export default function OrderDetailManager({ orderId }: { orderId: string }) {
                   <span className="font-semibold text-[#2A040C]">
                     {t.source}
                   </span>
-                  {t.reference_number && (
-                    <span className="text-[#2A040C]/65">
-                      Ref: {t.reference_number}
-                    </span>
-                  )}
                   {t.notes && (
-                    <span className="text-[#2A040C]/65">
-                      Notes: {t.notes}
+                    <span className="text-[11px] text-gray-500">
+                      - {t.notes}
                     </span>
                   )}
                 </div>
