@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type SetStateAction } from 'react'
 import { getReadableApiError } from '@/lib/api/client-error'
 
 type Movement = {
@@ -18,36 +18,45 @@ type Movement = {
 
 export default function FinancialTransactionsManager() {
   const [items, setItems] = useState<Movement[]>([])
+  const [page, setPage] = useState(1)
+  const [total, setTotal] = useState(0)
+  const [totalPages, setTotalPages] = useState(0)
+  const pageSize = 50
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [filters, setFilters] = useState({ search: '', account: '', direction: '', category: '', from: '', to: '' })
+  const [filters, setFilterState] = useState({ search: '', account: '', direction: '', category: '', from: '', to: '' })
+  function setFilters(next: SetStateAction<typeof filters>) {
+    setPage(1)
+    setFilterState(next)
+  }
 
   const load = useCallback(async () => {
     setLoading(true)
     setError('')
     try {
-      const params = new URLSearchParams({ limit: '100' })
+      const params = new URLSearchParams({ page: String(page), limit: String(pageSize) })
       Object.entries(filters).forEach(([key, value]) => { if (value) params.set(key, value) })
       const response = await fetch(`/api/financial-transactions?${params.toString()}`, { cache: 'no-store' })
       const json = await response.json()
       if (!response.ok || !json.success) throw new Error(getReadableApiError(json.error, 'Unable to load financial transactions.'))
       setItems((json.data ?? []) as Movement[])
+      setTotal(json.meta?.total ?? 0)
+      setTotalPages(json.meta?.totalPages ?? 0)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load financial transactions.')
     } finally {
       setLoading(false)
     }
-  }, [filters])
+  }, [filters, page])
 
   useEffect(() => { void load() }, [load])
 
   return (
     <section className="space-y-6">
-      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+      <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#6D0B1E]/60">Finance</p>
-          <h1 className="mt-2 text-3xl font-semibold tracking-tight text-[#2A040C]">Financial transactions</h1>
-          <p className="mt-2 text-sm text-[#6D0B1E]/70">Cash movements across InstaPay and Bosta Wallet, including automatic stock and order entries.</p>
+          <h2 className="text-xl font-semibold tracking-tight text-[#2A040C]">Transaction history</h2>
+          <p className="mt-1 text-sm text-[#6D0B1E]/70">Manual and automatic movements across your accounts.</p>
         </div>
         <button type="button" onClick={() => void load()} disabled={loading} className="h-10 rounded-xl border border-[#6D0B1E]/15 bg-white px-4 text-sm font-semibold text-[#6D0B1E] hover:bg-[#FAF7F8] disabled:opacity-50">{loading ? 'Refreshing…' : 'Refresh'}</button>
       </header>
@@ -84,7 +93,13 @@ export default function FinancialTransactionsManager() {
             </tbody>
           </table>
         </div>
-        <div className="border-t border-[#6D0B1E]/10 px-4 py-3 text-xs text-[#6D0B1E]/55">Showing the latest {items.length} recorded movements.</div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#6D0B1E]/10 px-4 py-3">
+          <p className="text-xs text-[#6D0B1E]/65">{total ? `Showing ${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, total)} of ${total} movements` : 'No movements found'}{totalPages > 0 ? ` · Page ${page} of ${totalPages}` : ''}</p>
+          <div className="flex gap-2">
+            <button type="button" disabled={loading || page <= 1} onClick={() => setPage((current) => current - 1)} className="rounded-xl border border-[#6D0B1E]/15 px-4 py-2 text-xs font-semibold text-[#6D0B1E] hover:bg-[#FAF7F8] disabled:opacity-40">Previous</button>
+            <button type="button" disabled={loading || page >= totalPages} onClick={() => setPage((current) => current + 1)} className="rounded-xl bg-[#6D0B1E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#530816] disabled:opacity-40">Next</button>
+          </div>
+        </div>
       </div>
     </section>
   )

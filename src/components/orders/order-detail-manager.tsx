@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
+import ExchangeItemsManager, { type ExchangeItem } from '@/components/orders/exchange-items-manager'
 import {
   getReadableApiError,
   type ApiErrorPayload,
@@ -44,6 +45,7 @@ type BostaShipment = {
   cashout_tx_id: string | null
   delivery_attempts: number
   last_exception_reason: string | null
+  exchange_items?: ExchangeItem[]
   timeline: Array<{
     value?: string
     code?: number
@@ -341,6 +343,8 @@ export default function OrderDetailManager({ orderId }: { orderId: string }) {
   }
 
   const net = Number(order.profit_summary.net_profit_loss ?? 0)
+  const hasExchange = order.shipments.some((shipment) => shipment.type === 'EXCHANGE')
+  const exchangeOnly = hasExchange && !order.shipments.some((shipment) => shipment.type === 'SEND')
 
   return (
     <div className="space-y-6">
@@ -454,7 +458,7 @@ export default function OrderDetailManager({ orderId }: { orderId: string }) {
                 </div>
               </div>
 
-              {!item.variant_id && (
+              {!item.variant_id && !exchangeOnly && (
                 <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:items-center">
                   <select
                     value={selectedVariants[item.id] ?? ''}
@@ -484,7 +488,7 @@ export default function OrderDetailManager({ orderId }: { orderId: string }) {
                 </div>
               )}
 
-              {item.return_disposition === 'pending' && item.variant_id && (
+              {item.return_disposition === 'pending' && item.variant_id && !hasExchange && (
                 <div className="flex flex-wrap items-center gap-2 border-t border-[#6D0B1E]/10 pt-3">
                   <span className="text-xs font-semibold text-amber-800">
                     Return Disposition Required:
@@ -610,6 +614,7 @@ export default function OrderDetailManager({ orderId }: { orderId: string }) {
                   </div>
                 )}
               </div>
+              {s.type === 'EXCHANGE' && <ExchangeItemsManager orderId={orderId} items={s.exchange_items ?? []} variants={variants} returned={s.state_code === 46} onUpdate={(data) => setOrder(data as OrderDetail)} />}
             </div>
           ))}
         </div>

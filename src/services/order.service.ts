@@ -34,7 +34,7 @@ export async function listOrders(query: z.infer<typeof listOrdersQuerySchema>) {
   const supabase = await createClient()
   const from = (query.page - 1) * query.limit
   const to = from + query.limit - 1
-  const orderSelect = query.state_value
+  const orderSelect = query.state_value || query.delivery_type
     ? '*, shipments:bosta_shipments!inner(id, tracking_number, type, state_code, state_value, current_cod, original_cod, is_wallet_settled), items:order_items(id, variant_id, quantity, item_status, is_stock_deducted, return_disposition)'
     : '*, shipments:bosta_shipments(id, tracking_number, type, state_code, state_value, current_cod, original_cod, is_wallet_settled), items:order_items(id, variant_id, quantity, item_status, is_stock_deducted, return_disposition)'
 
@@ -55,6 +55,9 @@ export async function listOrders(query: z.infer<typeof listOrdersQuerySchema>) {
   }
   if (query.state_value) {
     dbQuery = dbQuery.eq('shipments.state_value', query.state_value)
+  }
+  if (query.delivery_type) {
+    dbQuery = dbQuery.eq('shipments.type', query.delivery_type)
   }
   if (query.search) {
     dbQuery = dbQuery.or(
@@ -142,10 +145,21 @@ export async function getOrderById(orderId: string) {
   if (shipmentsRes.error) throw mapOrderError(shipmentsRes.error, 'Failed to fetch shipments')
   if (txRes.error) throw mapOrderError(txRes.error, 'Failed to fetch transactions')
 
+  const exchangeShipmentIds = (shipmentsRes.data ?? [])
+    .filter((shipment) => shipment.type === 'EXCHANGE')
+    .map((shipment) => shipment.id)
+  const exchangeItems = exchangeShipmentIds.length
+    ? await supabase.from('bosta_exchange_items').select('*').in('bosta_shipment_id', exchangeShipmentIds).order('position')
+    : { data: [], error: null }
+  if (exchangeItems.error) throw mapOrderError(exchangeItems.error, 'Failed to fetch exchange items')
+
   return {
     ...order,
     items: itemsRes.data ?? [],
-    shipments: shipmentsRes.data ?? [],
+    shipments: (shipmentsRes.data ?? []).map((shipment) => ({
+      ...shipment,
+      exchange_items: (exchangeItems.data ?? []).filter((item) => item.bosta_shipment_id === shipment.id),
+    })),
     transactions: txRes.data ?? [],
     profit_summary: profitRes.data ?? {
       total_revenue_collected: 0,
@@ -155,6 +169,30 @@ export async function getOrderById(orderId: string) {
       net_profit_loss: 0,
     },
   }
+}
+
+export async function processExchangeItem(orderId: string, itemId: string, input: {
+  outgoing_variant_id?: string
+  return_stock_layer_id?: string
+  disposition?: 'restocked' | 'damaged' | 'under_repair'
+}) {
+  const supabase = await createClient()
+  const { data: item, error: lookupError } = await supabase
+    .from('bosta_exchange_items').select('bosta_shipment_id').eq('id', itemId).maybeSingle()
+  if (lookupError) throw mapOrderError(lookupError, 'Failed to fetch exchange item')
+  if (!item) throw new AppError('NOT_FOUND', 'Exchange item not found', 404)
+  const { data: shipment, error: shipmentError } = await supabase
+    .from('bosta_shipments').select('id').eq('id', item.bosta_shipment_id).eq('order_id', orderId).eq('type', 'EXCHANGE').maybeSingle()
+  if (shipmentError) throw mapOrderError(shipmentError, 'Failed to verify exchange')
+  if (!shipment) throw new AppError('NOT_FOUND', 'Exchange does not belong to this order', 404)
+  const { error } = await supabase.rpc('process_bosta_exchange_item', {
+    p_item_id: itemId,
+    p_outgoing_variant_id: input.outgoing_variant_id ?? null,
+    p_return_layer_id: input.return_stock_layer_id ?? null,
+    p_disposition: input.disposition ?? null,
+  })
+  if (error) throw mapOrderError(error, 'Failed to process exchange item')
+  return getOrderById(orderId)
 }
 
 export async function updateOrder(

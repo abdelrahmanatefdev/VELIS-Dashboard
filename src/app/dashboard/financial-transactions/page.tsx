@@ -1,5 +1,5 @@
-import FinancialTransactionsManager from '@/components/financial/financial-transactions-manager'
+import { redirect } from 'next/navigation'
 
 export default function FinancialTransactionsPage() {
-  return <FinancialTransactionsManager />
+  redirect('/dashboard/cashbook?tab=history')
 }

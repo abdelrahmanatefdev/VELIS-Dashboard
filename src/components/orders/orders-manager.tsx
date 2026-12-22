@@ -152,9 +152,14 @@ function OrdersFilterDropdown({
 
 export default function OrdersManager() {
   const [orders, setOrders] = useState<OrderListItem[]>([])
+  const [page, setPage] = useState(1)
+  const [totalPages, setTotalPages] = useState(0)
+  const [total, setTotal] = useState(0)
+  const pageSize = 25
   const [search, setSearch] = useState('')
   const [dispositionFilter, setDispositionFilter] = useState('')
   const [stateValueFilter, setStateValueFilter] = useState('')
+  const [typeFilter, setTypeFilter] = useState('')
   const [loading, setLoading] = useState(true)
   const [syncing, setSyncing] = useState(false)
   const [error, setError] = useState('')
@@ -164,12 +169,13 @@ export default function OrdersManager() {
     setLoading(true)
     setError('')
     try {
-      const params = new URLSearchParams({ limit: '160' })
+      const params = new URLSearchParams({ page: String(page), limit: String(pageSize) })
       if (search.trim()) params.set('search', search.trim())
       if (dispositionFilter) {
         params.set('return_disposition_status', dispositionFilter)
       }
       if (stateValueFilter) params.set('state_value', stateValueFilter)
+      if (typeFilter) params.set('delivery_type', typeFilter)
 
       const res = await fetch(`/api/orders?${params.toString()}`, {
         cache: 'no-store',
@@ -177,6 +183,7 @@ export default function OrdersManager() {
       const json = (await res.json()) as {
         success: boolean
         data?: OrderListItem[]
+        meta?: { total: number; totalPages: number }
         error?: ApiErrorPayload
       }
 
@@ -186,22 +193,25 @@ export default function OrdersManager() {
       }
 
       setOrders(json.data ?? [])
+      setTotal(json.meta?.total ?? 0)
+      setTotalPages(json.meta?.totalPages ?? 0)
     } catch {
       setError('Unable to reach the server. Please check your connection.')
     } finally {
       setLoading(false)
     }
-  }, [dispositionFilter, search, stateValueFilter])
+  }, [page, dispositionFilter, search, stateValueFilter, typeFilter])
 
   useEffect(() => {
     let cancelled = false
     async function load() {
-      const params = new URLSearchParams({ limit: '160' })
+      const params = new URLSearchParams({ page: String(page), limit: String(pageSize) })
       if (search.trim()) params.set('search', search.trim())
       if (dispositionFilter) {
         params.set('return_disposition_status', dispositionFilter)
       }
       if (stateValueFilter) params.set('state_value', stateValueFilter)
+      if (typeFilter) params.set('delivery_type', typeFilter)
 
       try {
         const res = await fetch(`/api/orders?${params.toString()}`, {
@@ -210,6 +220,7 @@ export default function OrdersManager() {
         const json = (await res.json()) as {
           success: boolean
           data?: OrderListItem[]
+          meta?: { total: number; totalPages: number }
           error?: ApiErrorPayload
         }
         if (cancelled) return
@@ -219,6 +230,8 @@ export default function OrdersManager() {
         }
         setError('')
         setOrders(json.data ?? [])
+        setTotal(json.meta?.total ?? 0)
+        setTotalPages(json.meta?.totalPages ?? 0)
       } catch {
         if (!cancelled) {
           setError('Unable to reach the server. Please check your connection.')
@@ -231,7 +244,7 @@ export default function OrdersManager() {
     return () => {
       cancelled = true
     }
-  }, [dispositionFilter, search, stateValueFilter])
+  }, [page, dispositionFilter, search, stateValueFilter, typeFilter])
 
   async function handleSyncFromBosta() {
     setSyncing(true)
@@ -287,7 +300,7 @@ export default function OrdersManager() {
       </div>
 
       {/* Filters */}
-      <div className="grid grid-cols-1 gap-3 rounded-2xl border border-[#6D0B1E]/10 bg-white p-4 shadow-xs sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_220px_220px]">
+      <div className="grid grid-cols-1 gap-3 rounded-2xl border border-[#6D0B1E]/10 bg-white p-4 shadow-xs sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_repeat(3,minmax(150px,200px))]">
         <label className="block min-w-0 sm:col-span-2 lg:col-span-1">
           <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-[#6D0B1E]/65">
             Search orders
@@ -295,7 +308,7 @@ export default function OrdersManager() {
           <input
             type="search"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => { setSearch(e.target.value); setPage(1) }}
             placeholder="Order #, customer name, or phone..."
             className="h-12 w-full min-w-0 rounded-2xl border border-[#6D0B1E]/15 bg-[#FAF7F8] px-4 text-sm text-[#2A040C] outline-none transition placeholder:text-[#6D0B1E]/45 hover:border-[#6D0B1E]/30 focus:border-[#6D0B1E] focus:bg-white focus:ring-2 focus:ring-[#6D0B1E]/10"
           />
@@ -308,7 +321,7 @@ export default function OrdersManager() {
             { value: 'pending', label: 'Pending disposition' },
             { value: 'resolved', label: 'Resolved returns' },
           ]}
-          onChange={setDispositionFilter}
+          onChange={(value) => { setDispositionFilter(value); setPage(1) }}
         />
         <OrdersFilterDropdown
           label="Bosta state"
@@ -318,7 +331,21 @@ export default function OrdersManager() {
             value: state.name,
             label: state.name,
           }))}
-          onChange={setStateValueFilter}
+          onChange={(value) => { setStateValueFilter(value); setPage(1) }}
+        />
+        <OrdersFilterDropdown
+          label="Delivery type"
+          value={typeFilter}
+          placeholder="All delivery types"
+          options={[
+            { value: 'SEND', label: 'Send' },
+            { value: 'EXCHANGE', label: 'Exchange' },
+            { value: 'RTO', label: 'Return to origin' },
+            { value: 'CUSTOMER_RETURN_PICKUP', label: 'Customer return pickup' },
+            { value: 'SIGN_AND_RETURN', label: 'Sign and return' },
+            { value: 'FXF_SEND', label: 'FXF send' },
+          ]}
+          onChange={(value) => { setTypeFilter(value); setPage(1) }}
         />
       </div>
 
@@ -350,7 +377,7 @@ export default function OrdersManager() {
           </p>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-2">
           {orders.map((order) => {
             const net = Number(order.profit_summary?.net_profit_loss ?? 0)
             const hasUnassigned = order.items.some((i) => !i.variant_id)
@@ -358,9 +385,9 @@ export default function OrdersManager() {
               <Link
                 key={order.id}
                 href={`/dashboard/orders/${order.id}`}
-                className="flex flex-col gap-4 rounded-2xl border border-[#6D0B1E]/12 bg-white p-5 shadow-xs transition hover:border-[#6D0B1E]/30 hover:shadow-sm lg:flex-row lg:items-center lg:justify-between"
+                className="flex flex-col gap-2.5 rounded-xl border border-[#6D0B1E]/12 bg-white px-4 py-3 shadow-xs transition hover:border-[#6D0B1E]/30 hover:shadow-sm lg:flex-row lg:items-center lg:justify-between"
               >
-                <div className="space-y-1.5">
+                <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-base font-bold text-[#2A040C]">
                       {order.order_number}
@@ -400,7 +427,7 @@ export default function OrdersManager() {
                   )}
                 </div>
 
-                <div className="grid grid-cols-4 gap-3 border-t border-[#6D0B1E]/10 pt-3 text-right text-xs lg:border-t-0 lg:pt-0">
+                <div className="grid grid-cols-4 gap-3 border-t border-[#6D0B1E]/10 pt-2 text-right text-xs lg:border-t-0 lg:pt-0">
                   <div>
                     <p className="text-[10px] uppercase text-[#2A040C]/50">
                       Revenue
@@ -446,6 +473,15 @@ export default function OrdersManager() {
               </Link>
             )
           })}
+        </div>
+      )}
+      {!loading && total > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#6D0B1E]/10 bg-white px-4 py-3">
+          <p className="text-xs text-[#6D0B1E]/70">Showing {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, total)} of {total} orders · Page {page} of {totalPages}</p>
+          <div className="flex gap-2">
+            <button type="button" disabled={page <= 1} onClick={() => setPage((current) => current - 1)} className="rounded-xl border border-[#6D0B1E]/15 px-4 py-2 text-xs font-semibold text-[#6D0B1E] hover:bg-[#FAF7F8] disabled:opacity-40">Previous</button>
+            <button type="button" disabled={page >= totalPages} onClick={() => setPage((current) => current + 1)} className="rounded-xl bg-[#6D0B1E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#530816] disabled:opacity-40">Next</button>
+          </div>
         </div>
       )}
     </div>

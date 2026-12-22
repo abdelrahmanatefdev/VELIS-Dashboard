@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { getReadableApiError } from '@/lib/api/client-error'
 
@@ -19,7 +19,7 @@ type Analytics = {
   returnRate: number
   damagedPieces: number
   underRepairPieces: number
-  monthly: Array<{ label: string; revenue: number; profit: number; orders: number }>
+  revenueRecords: Array<{ date: string; revenue: number }>
 }
 
 const initialData: Analytics = {
@@ -27,8 +27,59 @@ const initialData: Analytics = {
   inventoryValue: 0, availableStockValue: 0, totalSalesRevenue: 0,
   grossProfit: 0, netProfit: 0, inProgressOrders: 0, returnedOrders: 0,
   deliveredOrders: 0, returnRate: 0, damagedPieces: 0, underRepairPieces: 0,
-  monthly: [],
+  revenueRecords: [],
 }
+
+type RevenuePeriod = 'Day' | 'Week' | 'Month' | 'Year' | 'Custom Date Range'
+
+type ChartPoint = { key: string; label: string; fullLabel: string; revenue: number; previousRevenue: number }
+
+function startOfDay(value: Date) { return new Date(value.getFullYear(), value.getMonth(), value.getDate()) }
+function dateKey(value: Date) { return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}` }
+function shiftPeriod(date: Date, type: RevenuePeriod, amount: number) {
+  const next = new Date(date)
+  if (type === 'Day') next.setDate(next.getDate() + amount)
+  else if (type === 'Week') next.setDate(next.getDate() + 7 * amount)
+  else if (type === 'Month') next.setMonth(next.getMonth() + amount)
+  else if (type === 'Year') next.setFullYear(next.getFullYear() + amount)
+  return next
+}
+function makeRevenuePoints(records: Analytics['revenueRecords'], period: RevenuePeriod, anchor: string, customFrom: string, customTo: string): { points: ChartPoint[]; from: Date; to: Date; previousFrom: Date; previousTo: Date } {
+  const chosen = anchor ? new Date(`${anchor}T12:00:00`) : new Date()
+  let from: Date, to: Date, previousFrom: Date, previousTo: Date, bucket: 'hour' | 'day' | 'month'
+  if (period === 'Day') { from = startOfDay(chosen); to = new Date(from); to.setDate(to.getDate() + 1); previousFrom = new Date(from); previousFrom.setDate(previousFrom.getDate() - 1); previousTo = new Date(from); bucket = 'hour' }
+  else if (period === 'Week') { from = startOfDay(chosen); from.setDate(from.getDate() - ((from.getDay() + 6) % 7)); to = new Date(from); to.setDate(to.getDate() + 7); previousFrom = new Date(from); previousFrom.setDate(previousFrom.getDate() - 7); previousTo = new Date(from); bucket = 'day' }
+  else if (period === 'Month') { from = new Date(chosen.getFullYear(), chosen.getMonth(), 1); to = new Date(chosen.getFullYear(), chosen.getMonth() + 1, 1); previousFrom = new Date(chosen.getFullYear(), chosen.getMonth() - 1, 1); previousTo = new Date(from); bucket = 'day' }
+  else if (period === 'Year') { from = new Date(chosen.getFullYear(), 0, 1); to = new Date(chosen.getFullYear() + 1, 0, 1); previousFrom = new Date(chosen.getFullYear() - 1, 0, 1); previousTo = new Date(from); bucket = 'month' }
+  else { from = customFrom ? new Date(`${customFrom}T00:00:00`) : new Date(chosen.getFullYear(), chosen.getMonth(), 1); to = customTo ? new Date(`${customTo}T00:00:00`) : new Date(chosen.getFullYear(), chosen.getMonth() + 1, 1); to.setDate(to.getDate() + (customTo ? 1 : 0)); const days = Math.max(1, Math.round((to.getTime() - from.getTime()) / 86400000)); previousTo = new Date(from); previousFrom = new Date(from); previousFrom.setDate(previousFrom.getDate() - days); bucket = days <= 60 ? 'day' : 'month' }
+  const createBuckets = (begin: Date, end: Date) => {
+    const map = new Map<string, ChartPoint>()
+    const cursor = new Date(begin)
+    while (cursor < end) {
+      const key = bucket === 'hour' ? `${dateKey(cursor)}-${cursor.getHours()}` : bucket === 'day' ? dateKey(cursor) : `${cursor.getFullYear()}-${cursor.getMonth()}`
+      const label = bucket === 'hour' ? `${String(cursor.getHours()).padStart(2, '0')}:00` : bucket === 'month' ? cursor.toLocaleDateString('en-GB', { month: 'short' }) : cursor.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })
+      map.set(key, { key, label, fullLabel: cursor.toLocaleString('en-GB'), revenue: 0, previousRevenue: 0 })
+      if (bucket === 'hour') cursor.setHours(cursor.getHours() + 1)
+      else if (bucket === 'day') cursor.setDate(cursor.getDate() + 1)
+      else cursor.setMonth(cursor.getMonth() + 1)
+    }
+    return map
+  }
+  const current = createBuckets(from, to), previous = createBuckets(previousFrom, previousTo)
+  const addRevenue = (dateValue: string, revenue: number, target: Map<string, ChartPoint>, rangeStart: Date, rangeEnd: Date, previousPeriod: boolean) => {
+    const date = new Date(dateValue)
+    if (date < rangeStart || date >= rangeEnd) return
+    const key = bucket === 'hour' ? `${dateKey(date)}-${date.getHours()}` : bucket === 'day' ? dateKey(date) : `${date.getFullYear()}-${date.getMonth()}`
+    const point = target.get(key)
+    if (point) previousPeriod ? point.previousRevenue += revenue : point.revenue += revenue
+  }
+  records.forEach((record) => { addRevenue(record.date, record.revenue, current, from, to, false); addRevenue(record.date, record.revenue, previous, previousFrom, previousTo, true) })
+  const previousValues = [...previous.values()]
+  const points = [...current.values()].map((point, index) => ({ ...point, previousRevenue: previousValues[index]?.revenue ?? 0 }))
+  return { points, from, to, previousFrom, previousTo }
+}
+
+function money(value: number) { return `EGP ${value.toLocaleString('en-EG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` }
 
 function MetricCard({ label, value, hint, accent = false, currency = false }: { label: string; value: number; hint?: string; accent?: boolean; currency?: boolean }) {
   return <article className={`rounded-2xl border p-4 shadow-sm sm:p-5 ${accent ? 'border-[#6D0B1E]/20 bg-[#6D0B1E] text-white' : 'border-[#6D0B1E]/10 bg-white text-[#2A040C]'}`}>
@@ -42,6 +93,11 @@ export default function DashboardOverview() {
   const [data, setData] = useState<Analytics>(initialData)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [period, setPeriod] = useState<RevenuePeriod>('Month')
+  const [anchor, setAnchor] = useState(new Date().toISOString().slice(0, 10))
+  const [customFrom, setCustomFrom] = useState('')
+  const [customTo, setCustomTo] = useState('')
+  const [hoveredPoint, setHoveredPoint] = useState<number | null>(null)
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -60,7 +116,13 @@ export default function DashboardOverview() {
 
   useEffect(() => { void load() }, [load])
 
-  const maxRevenue = Math.max(...data.monthly.map((month) => month.revenue), 1)
+  const chart = useMemo(() => makeRevenuePoints(data.revenueRecords, period, anchor, customFrom, customTo), [data.revenueRecords, period, anchor, customFrom, customTo])
+  const revenueTotal = chart.points.reduce((sum, point) => sum + point.revenue, 0)
+  const previousTotal = chart.points.reduce((sum, point) => sum + point.previousRevenue, 0)
+  const growth = previousTotal ? (revenueTotal - previousTotal) / previousTotal * 100 : revenueTotal ? 100 : 0
+  const maxRevenue = Math.max(...chart.points.map((point) => Math.max(point.revenue, point.previousRevenue)), 1)
+  const revenuePath = chart.points.map((point, index) => `${index ? 'L' : 'M'} ${(index / Math.max(1, chart.points.length - 1)) * 1000} ${200 - point.revenue / maxRevenue * 180}`).join(' ')
+  const areaPath = chart.points.length ? `${revenuePath} L 1000 205 L 0 205 Z` : ''
   const completedOrders = data.deliveredOrders + data.returnedOrders
   const deliveredShare = completedOrders ? data.deliveredOrders / completedOrders * 100 : 0
 
@@ -113,13 +175,20 @@ export default function DashboardOverview() {
 
     <section className="grid gap-4 xl:grid-cols-[1.6fr_1fr]">
       <article className="rounded-2xl border border-[#6D0B1E]/10 bg-white p-4 shadow-sm sm:p-6">
-        <div className="flex items-start justify-between"><div><h2 className="font-semibold text-[#2A040C]">Revenue trend</h2><p className="mt-1 text-xs text-[#6D0B1E]/55">Delivered order revenue by order date · last 6 months</p></div><span className="rounded-full bg-[#6D0B1E]/[0.07] px-2.5 py-1 text-[10px] font-semibold text-[#6D0B1E]">EGP</span></div>
-        <div className="mt-7 flex h-48 items-end gap-2 sm:gap-4">
-          {data.monthly.map((month) => <div key={month.label} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2">
-            <span className="text-center text-[9px] tabular-nums text-[#6D0B1E]/60 sm:text-[10px]">{month.revenue ? `${Math.round(month.revenue / 1000)}k` : '—'}</span>
-            <div className="flex h-[78%] w-full items-end justify-center rounded-t-md bg-[#FAF7F8]"><div title={`EGP ${month.revenue.toFixed(2)}`} className="w-[68%] min-w-3 rounded-t-md bg-gradient-to-t from-[#6D0B1E] to-[#A83A50] transition-all" style={{ height: `${month.revenue ? Math.max(5, month.revenue / maxRevenue * 100) : 0}%` }} /></div>
-            <span className="text-[10px] text-[#6D0B1E]/60">{month.label}</span>
-          </div>)}
+        <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
+          <div><p className="text-sm font-medium text-[#2A040C]/70">Revenue Overview</p><div className="mt-1 flex flex-wrap items-baseline gap-3"><strong className="text-2xl font-semibold text-[#2A040C]">{money(revenueTotal)}</strong><span className={`text-xs font-semibold ${growth >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}>{growth >= 0 ? '↑' : '↓'} {Math.abs(growth).toFixed(1)}% vs previous period</span></div></div>
+          <div className="flex flex-wrap gap-1 rounded-xl border border-[#6D0B1E]/10 bg-[#FAF7F8] p-1">{(['Day', 'Week', 'Month', 'Year', 'Custom Date Range'] as RevenuePeriod[]).map((option) => <button key={option} onClick={() => { setPeriod(option); setHoveredPoint(null) }} className={`rounded-lg px-2.5 py-2 text-xs transition ${period === option ? 'bg-white font-semibold text-[#6D0B1E] shadow-sm' : 'text-[#2A040C]/65 hover:bg-white/70'}`}>{option}</button>)}</div>
+        </div>
+        <div className="mt-4 flex flex-wrap gap-3">{period === 'Day' && <label className="text-xs text-[#6D0B1E]/70">Day <input type="date" value={anchor} onChange={(event) => setAnchor(event.target.value)} className="ml-2 rounded-lg border border-[#6D0B1E]/15 px-2 py-1.5 text-[#2A040C]" /></label>}{period === 'Week' && <label className="text-xs text-[#6D0B1E]/70">Week of <input type="date" value={anchor} onChange={(event) => setAnchor(event.target.value)} className="ml-2 rounded-lg border border-[#6D0B1E]/15 px-2 py-1.5 text-[#2A040C]" /></label>}{period === 'Month' && <label className="text-xs text-[#6D0B1E]/70">Month <input type="month" value={anchor.slice(0, 7)} onChange={(event) => setAnchor(`${event.target.value}-01`)} className="ml-2 rounded-lg border border-[#6D0B1E]/15 px-2 py-1.5 text-[#2A040C]" /></label>}{period === 'Year' && <label className="text-xs text-[#6D0B1E]/70">Year <input type="number" min="2000" max="2100" value={Number(anchor.slice(0, 4))} onChange={(event) => setAnchor(`${event.target.value}-01-01`)} className="ml-2 w-24 rounded-lg border border-[#6D0B1E]/15 px-2 py-1.5 text-[#2A040C]" /></label>}{period === 'Custom Date Range' && <><label className="text-xs text-[#6D0B1E]/70">From <input type="date" value={customFrom} onChange={(event) => setCustomFrom(event.target.value)} className="ml-2 rounded-lg border border-[#6D0B1E]/15 px-2 py-1.5 text-[#2A040C]" /></label><label className="text-xs text-[#6D0B1E]/70">To <input type="date" value={customTo} onChange={(event) => setCustomTo(event.target.value)} className="ml-2 rounded-lg border border-[#6D0B1E]/15 px-2 py-1.5 text-[#2A040C]" /></label></>}</div>
+        <div className="relative mt-5 h-64 pl-12 sm:h-72 sm:pl-14">
+          <div className="absolute inset-y-2 left-0 flex w-10 flex-col justify-between pb-7 text-right text-[9px] text-[#2A040C]/45 sm:w-12 sm:text-[10px]">{[1,.75,.5,.25,0].map((ratio) => <span key={ratio}>{Math.round(maxRevenue * ratio).toLocaleString()}</span>)}</div>
+          {chart.points.length ? <><svg viewBox="0 0 1000 205" preserveAspectRatio="none" className="absolute inset-0 h-[calc(100%-28px)] w-full pl-12 sm:pl-14" onMouseLeave={() => setHoveredPoint(null)}>
+            <defs><linearGradient id="monthly-revenue-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#8DD6F5" stopOpacity=".52"/><stop offset="100%" stopColor="#8DD6F5" stopOpacity=".02"/></linearGradient></defs>
+            {[0,.25,.5,.75,1].map((ratio) => <line key={ratio} x1="0" x2="1000" y1={ratio*190+5} y2={ratio*190+5} stroke="#64748B" strokeOpacity=".2" strokeDasharray="4 5"/>)}
+            <path d={areaPath} fill="url(#monthly-revenue-fill)" className="transition-all duration-500"/><path d={revenuePath} fill="none" stroke="#438EAA" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" className="transition-all duration-500"/>
+            {chart.points.map((point,index) => { const x=index/Math.max(1,chart.points.length-1)*1000; const y=200-point.revenue/maxRevenue*180; return <g key={point.key} onMouseEnter={() => setHoveredPoint(index)} onFocus={() => setHoveredPoint(index)} tabIndex={0} role="button" aria-label={`${point.fullLabel}, ${money(point.revenue)}`}><line x1={x} x2={x} y1="0" y2="205" stroke="#2A040C" strokeOpacity={hoveredPoint===index?.55:0} strokeWidth="1" vectorEffect="non-scaling-stroke"/><circle cx={x} cy={y} r={hoveredPoint===index?5:3} fill="#438EAA" stroke="white" strokeWidth="2" vectorEffect="non-scaling-stroke"/><rect x={x-18} y="0" width="36" height="205" fill="transparent"/></g> })}
+          </svg>{hoveredPoint!==null&&chart.points[hoveredPoint]&&<div className="pointer-events-none absolute left-1/2 top-3 z-10 w-56 -translate-x-1/2 rounded-xl border border-[#6D0B1E]/10 bg-white p-3 shadow-lg sm:left-[55%]"><p className="text-[10px] text-[#2A040C]/55">{chart.points[hoveredPoint].fullLabel}</p><p className="mt-1 text-xs text-[#2A040C]/65">Revenue</p><p className="text-lg font-semibold text-[#2A040C]">{money(chart.points[hoveredPoint].revenue)}</p><p className="mt-1 text-[10px] text-[#2A040C]/55">Previous: {money(chart.points[hoveredPoint].previousRevenue)}</p></div>}</>:<div className="grid h-full place-items-center rounded-xl border border-dashed border-[#6D0B1E]/15 text-sm text-[#6D0B1E]/55">No recognized revenue for this period</div>}
+          <div className="absolute bottom-0 left-12 right-0 flex justify-between text-[9px] text-[#2A040C]/45 sm:left-14">{chart.points.filter((_,index)=>index===0||index===chart.points.length-1||index%Math.max(1,Math.floor(chart.points.length/5))===0).map((point,index)=><span key={`${point.key}-${index}`}>{point.label}</span>)}</div>
         </div>
       </article>
 

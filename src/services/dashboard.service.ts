@@ -1,6 +1,7 @@
 import type { PostgrestError } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/server'
 import { AppError } from '@/lib/api/response'
+import { isRecognizedSale, recognizedOrderRevenue } from '@/lib/sales/revenue-recognition'
 
 const PAGE_SIZE = 1000
 
@@ -21,7 +22,7 @@ export async function getDashboardAnalytics() {
     fetchAll((from, to) => supabase.from('inventory_available_stock').select('product_variant_id, on_hand_quantity, available_quantity, damaged_quantity, under_repair_quantity').range(from, to)),
     fetchAll((from, to) => supabase.from('products').select('id, default_selling_price').range(from, to)),
     fetchAll((from, to) => supabase.from('shopify_orders').select('id, total_order_price, created_at').range(from, to)),
-    fetchAll((from, to) => supabase.from('bosta_shipments').select('order_id, state_code, updated_at').range(from, to)),
+    fetchAll((from, to) => supabase.from('bosta_shipments').select('order_id, state_code, updated_at, deposited_at').range(from, to)),
     fetchAll((from, to) => supabase.from('order_items').select('order_id, quantity, item_status, unit_cost_expense').range(from, to)),
     fetchAll((from, to) => supabase.from('order_profit_summary').select('order_id, total_logistics_cost, total_refunds, active_cogs').range(from, to)),
   ])
@@ -55,15 +56,21 @@ export async function getDashboardAnalytics() {
       finalShipmentByOrder.set(shipment.order_id, shipment)
     }
   }
-  const deliveredIds = new Set([...finalShipmentByOrder].filter(([, shipment]) => shipment.state_code === 45).map(([id]) => id))
-  const returnedIds = new Set([...finalShipmentByOrder].filter(([, shipment]) => shipment.state_code === 46).map(([id]) => id))
+  const finalizedShipmentByOrder = new Map<string, (typeof shipments)[number]>()
+  for (const shipment of shipments) {
+    if (!shipment.order_id || ![45, 46].includes(shipment.state_code ?? 0)) continue
+    const previous = finalizedShipmentByOrder.get(shipment.order_id)
+    if (!previous || new Date(shipment.updated_at).getTime() > new Date(previous.updated_at).getTime()) finalizedShipmentByOrder.set(shipment.order_id, shipment)
+  }
+  const deliveredIds = new Set([...finalizedShipmentByOrder].filter(([, shipment]) => isRecognizedSale(shipment.state_code)).map(([id]) => id))
+  const returnedIds = new Set([...finalizedShipmentByOrder].filter(([, shipment]) => shipment.state_code === 46).map(([id]) => id))
   const inProgressIds = new Set([...finalShipmentByOrder].filter(([, shipment]) => shipment.state_code !== 45 && shipment.state_code !== 46).map(([id]) => id))
   const orderById = new Map(orders.map((order) => [order.id, order]))
   const profitByOrder = new Map(profits.map((row) => [row.order_id, row]))
 
   const totals = {
     totalPiecesSold: orderItems.reduce((sum, item) => sum + (deliveredIds.has(item.order_id) && item.item_status === 'active' ? item.quantity : 0), 0),
-    totalSalesRevenue: [...deliveredIds].reduce((sum, id) => sum + (Number(orderById.get(id)?.total_order_price) || 0), 0),
+    totalSalesRevenue: [...deliveredIds].reduce((sum, id) => sum + recognizedOrderRevenue(45, orderById.get(id)?.total_order_price), 0),
     grossProfit: 0,
     netProfit: 0,
     inProgressOrders: inProgressIds.size,
@@ -85,26 +92,14 @@ export async function getDashboardAnalytics() {
   const completedCount = totals.deliveredOrders + totals.returnedOrders
   totals.returnRate = completedCount ? totals.returnedOrders / completedCount * 100 : 0
 
-  const now = new Date()
-  const monthly = Array.from({ length: 6 }, (_, index) => {
-    const month = new Date(now.getFullYear(), now.getMonth() - 5 + index, 1)
-    return { key: `${month.getFullYear()}-${month.getMonth()}`, label: month.toLocaleString('en', { month: 'short' }), revenue: 0, profit: 0, orders: 0 }
-  })
-  const monthIndex = new Map(monthly.map((month, index) => [month.key, index]))
-  for (const id of deliveredIds) {
+  const revenueRecords = [...deliveredIds].flatMap((id) => {
     const order = orderById.get(id)
-    if (!order) continue
-    const date = new Date(order.created_at)
-    const index = monthIndex.get(`${date.getFullYear()}-${date.getMonth()}`)
-    if (index === undefined) continue
-    const revenue = Number(order.total_order_price) || 0
-    const profit = profitByOrder.get(id)
-    monthly[index].revenue += revenue
-    monthly[index].profit += revenue - (Number(profit?.active_cogs) || 0) - (Number(profit?.total_logistics_cost) || 0) - (Number(profit?.total_refunds) || 0)
-    monthly[index].orders += 1
-  }
+    const depositedAt = finalizedShipmentByOrder.get(id)?.deposited_at
+    if (!order || !depositedAt) return []
+    return [{ date: depositedAt, revenue: recognizedOrderRevenue(45, order.total_order_price) }]
+  })
 
-  return { ...inventorySummary, ...totals, monthly }
+  return { ...inventorySummary, ...totals, revenueRecords }
 }
 
 function mapError(error: PostgrestError) {

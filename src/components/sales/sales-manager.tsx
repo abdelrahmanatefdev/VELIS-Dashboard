@@ -38,6 +38,8 @@ type SalesResponse = {
   meta: { page: number; limit: number; total: number; totalPages: number }
 }
 
+const emptyFilters = { search: '', status: '', type: '', date_from: '', date_to: '' }
+
 function groupVariants(items: SalesItem[]) {
   const grouped = new Map<
     string,
@@ -85,12 +87,16 @@ export default function SalesManager() {
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [draftFilters, setDraftFilters] = useState(emptyFilters)
+  const [filters, setFilters] = useState(emptyFilters)
 
   const fetchSales = useCallback(async () => {
     setLoading(true)
     setError('')
     try {
-      const response = await fetch(`/api/sales?page=${page}&limit=25`, {
+      const params = new URLSearchParams({ page: String(page), limit: '25' })
+      Object.entries(filters).forEach(([key, value]) => { if (value) params.set(key, value) })
+      const response = await fetch(`/api/sales?${params}`, {
         cache: 'no-store',
       })
       const json = (await response.json()) as {
@@ -113,7 +119,7 @@ export default function SalesManager() {
     } finally {
       setLoading(false)
     }
-  }, [page])
+  }, [page, filters])
 
   useEffect(() => {
     void fetchSales()
@@ -133,6 +139,18 @@ export default function SalesManager() {
           profitability.
         </p>
       </div>
+
+      <form onSubmit={(event) => { event.preventDefault(); setPage(1); setFilters({ ...draftFilters }) }} className="rounded-2xl border border-[#6D0B1E]/12 bg-white p-4 shadow-xs sm:p-5">
+        <div className="mb-4"><h2 className="text-sm font-semibold text-[#2A040C]">Filter sales</h2><p className="mt-1 text-xs text-[#6D0B1E]/60">Search final orders by status, type, and order date.</p></div>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+          <label className="text-xs font-medium text-[#6D0B1E]/75">Order number<input value={draftFilters.search} onChange={(event) => setDraftFilters({ ...draftFilters, search: event.target.value })} placeholder="Search order #" className="mt-1.5 h-11 w-full rounded-xl border border-[#6D0B1E]/15 bg-[#FAF7F8] px-3 text-sm font-normal text-[#2A040C] outline-none focus:border-[#6D0B1E]" /></label>
+          <label className="text-xs font-medium text-[#6D0B1E]/75">Status<select value={draftFilters.status} onChange={(event) => setDraftFilters({ ...draftFilters, status: event.target.value })} className="mt-1.5 h-11 w-full rounded-xl border border-[#6D0B1E]/15 bg-[#FAF7F8] px-3 text-sm font-normal text-[#2A040C] outline-none focus:border-[#6D0B1E]"><option value="">All statuses</option><option value="delivered">Delivered</option><option value="returned">Returned to business</option></select></label>
+          <label className="text-xs font-medium text-[#6D0B1E]/75">Order type<select value={draftFilters.type} onChange={(event) => setDraftFilters({ ...draftFilters, type: event.target.value })} className="mt-1.5 h-11 w-full rounded-xl border border-[#6D0B1E]/15 bg-[#FAF7F8] px-3 text-sm font-normal text-[#2A040C] outline-none focus:border-[#6D0B1E]"><option value="">All types</option><option value="shopify">Shopify Order</option><option value="bosta">Bosta Order</option></select></label>
+          <label className="text-xs font-medium text-[#6D0B1E]/75">From date<input type="date" value={draftFilters.date_from} max={draftFilters.date_to || undefined} onChange={(event) => setDraftFilters({ ...draftFilters, date_from: event.target.value })} className="mt-1.5 h-11 w-full rounded-xl border border-[#6D0B1E]/15 bg-[#FAF7F8] px-3 text-sm font-normal text-[#2A040C] outline-none focus:border-[#6D0B1E]" /></label>
+          <label className="text-xs font-medium text-[#6D0B1E]/75">To date<input type="date" value={draftFilters.date_to} min={draftFilters.date_from || undefined} onChange={(event) => setDraftFilters({ ...draftFilters, date_to: event.target.value })} className="mt-1.5 h-11 w-full rounded-xl border border-[#6D0B1E]/15 bg-[#FAF7F8] px-3 text-sm font-normal text-[#2A040C] outline-none focus:border-[#6D0B1E]" /></label>
+        </div>
+        <div className="mt-4 flex flex-wrap gap-2"><button type="submit" className="rounded-xl bg-[#6D0B1E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#530816]">Apply filters</button><button type="button" onClick={() => { setDraftFilters(emptyFilters); setFilters({ ...emptyFilters }); setPage(1) }} className="rounded-xl border border-[#6D0B1E]/15 px-4 py-2 text-sm font-medium text-[#6D0B1E] hover:bg-[#FAF7F8]">Clear filters</button></div>
+      </form>
 
       {error && (
         <div
@@ -209,7 +227,7 @@ export default function SalesManager() {
                       {index === 0 && (
                         <>
                           <td rowSpan={rows.length} className="whitespace-nowrap px-4 py-3.5 align-top text-[#2A040C]/75">
-                            {new Date(order.created_at).toLocaleDateString()}
+                            {new Date(order.created_at).toLocaleDateString('en-GB')}
                           </td>
                         </>
                       )}

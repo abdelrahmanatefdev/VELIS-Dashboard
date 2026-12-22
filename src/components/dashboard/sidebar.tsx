@@ -10,7 +10,7 @@ const NAV_ITEMS = [
   { label: 'Orders', href: '/dashboard/orders' },
   { label: 'Stock', href: '/dashboard/stock' },
   { label: 'Inventory', href: '/dashboard/inventory' },
-  { label: 'Transactions', href: '/dashboard/financial-transactions' },
+  { label: 'Cashbook', href: '/dashboard/cashbook' },
   { label: 'Settings', href: '/dashboard/settings' },
   { label: 'Bosta Test', href: '/dashboard/bosta' },
 ]

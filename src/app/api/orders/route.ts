@@ -21,6 +21,7 @@ export async function GET(request: NextRequest) {
         request.nextUrl.searchParams.get('return_disposition_status') ??
         undefined,
       state_value: request.nextUrl.searchParams.get('state_value') ?? undefined,
+      delivery_type: request.nextUrl.searchParams.get('delivery_type') ?? undefined,
       page: request.nextUrl.searchParams.get('page') ?? undefined,
       limit: request.nextUrl.searchParams.get('limit') ?? undefined,
     }

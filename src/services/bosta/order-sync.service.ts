@@ -403,6 +403,17 @@ export async function hydrateAndSyncBostaDelivery(
   const shipmentId = upsertedShipment.id
   const ledgerRefBase = cashCycleId || `${resolvedTracking}-${stateCode}`
 
+  if (type === 'EXCHANGE') {
+    const specs = asRecord(d.specs)
+    const packageDetails = asRecord(specs?.packageDetails)
+    const pieceCount = Math.max(1, Math.min(500, Math.floor(asNumber(packageDetails?.itemsCount, 1))))
+    const { error } = await supabase.rpc('sync_bosta_exchange_items', {
+      p_shipment_id: shipmentId,
+      p_count: pieceCount,
+    })
+    if (error) throw new Error(`Failed to sync exchange items: ${error.message}`)
+  }
+
   // 3. State-Driven Inventory Deduction (SEND at states 21, 41, or 45)
   if (type === 'SEND' && [21, 41, 45].includes(stateCode)) {
     const { data: itemsToDeduct } = await supabase
@@ -545,7 +556,7 @@ export async function hydrateAndSyncBostaDelivery(
       })
     }
 
-    if (stateCode === 46) {
+    if (stateCode === 46 && type !== 'EXCHANGE') {
       // Flag pending return disposition for manager review in UI only when
       // the return/exchange reaches the returned state.
       await supabase

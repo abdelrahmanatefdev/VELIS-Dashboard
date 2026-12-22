@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import { AppError } from '@/lib/api/response'
 import type { z } from 'zod'
 import type { salesQuerySchema } from '@/lib/validations/sales.schema'
+import { recognizedOrderRevenue } from '@/lib/sales/revenue-recognition'
 
 type VariantLine = {
   id: string
@@ -42,7 +43,7 @@ export async function listSales(query: z.infer<typeof salesQuerySchema>) {
   const from = (query.page - 1) * query.limit
   const to = from + query.limit - 1
 
-  const { data, error, count } = await supabase
+  let salesQuery = supabase
     .from('shopify_orders')
     .select(
       'id, order_number, shopify_order_id, created_at, total_order_price, shipments:bosta_shipments!inner(id, type, state_code, state_value, updated_at), items:order_items(id, quantity, item_name, sku_snapshot, variant:product_variants(id, sku, product_id, size:product_sizes(name), color:product_colors(name)))',
@@ -51,6 +52,19 @@ export async function listSales(query: z.infer<typeof salesQuerySchema>) {
     .in('shipments.state_code', [45, 46])
     .order('created_at', { ascending: false })
     .range(from, to)
+
+  // Filters are applied to the parent orders before pagination.
+  if (query.search) salesQuery = salesQuery.ilike('order_number', `%${query.search.replace(/[%_]/g, '\\$&')}%`)
+  if (query.status) salesQuery = salesQuery.eq('shipments.state_code', query.status === 'delivered' ? 45 : 46)
+  if (query.type === 'shopify') salesQuery = salesQuery.not('shopify_order_id', 'is', null)
+  if (query.type === 'bosta') salesQuery = salesQuery.is('shopify_order_id', null)
+  if (query.date_from) salesQuery = salesQuery.gte('created_at', `${query.date_from}T00:00:00Z`)
+  if (query.date_to) {
+    const nextDay = new Date(`${query.date_to}T00:00:00Z`)
+    nextDay.setUTCDate(nextDay.getUTCDate() + 1)
+    salesQuery = salesQuery.lt('created_at', nextDay.toISOString())
+  }
+  const { data, error, count } = await salesQuery
 
   if (error) throw mapSalesError(error)
 
@@ -101,7 +115,7 @@ export async function listSales(query: z.infer<typeof salesQuerySchema>) {
       )[0]
     const delivered = finalShipment?.state_code === 45
     const summary = profitByOrder.get(order.id)
-    const revenue = delivered ? Number(order.total_order_price) || 0 : 0
+    const revenue = recognizedOrderRevenue(finalShipment?.state_code, order.total_order_price)
     const logisticCost = Number(summary?.total_logistics_cost) || 0
     const cogs = delivered ? Number(summary?.active_cogs) || 0 : 0
     const items = order.items.map((item) => ({

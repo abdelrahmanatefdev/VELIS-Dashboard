@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { uuidSchema } from '@/lib/validations/product.schema'
+import { BOSTA_DELIVERY_TYPES } from '@/lib/validations/bosta.schema'
 
 export const listOrdersQuerySchema = z.object({
   search: z.string().trim().max(150).optional(),
@@ -10,6 +11,7 @@ export const listOrdersQuerySchema = z.object({
     .enum(['none', 'pending', 'resolved'])
     .optional(),
   state_value: z.string().trim().min(1).max(100).optional(),
+  delivery_type: z.enum(BOSTA_DELIVERY_TYPES).optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(500).default(25),
 })
