@@ -71,24 +71,31 @@ export async function getDashboardAnalytics() {
   const totals = {
     totalPiecesSold: orderItems.reduce((sum, item) => sum + (deliveredIds.has(item.order_id) && item.item_status === 'active' ? item.quantity : 0), 0),
     totalSalesRevenue: [...deliveredIds].reduce((sum, id) => sum + recognizedOrderRevenue(45, orderById.get(id)?.total_order_price), 0),
+    deliveredOrdersCogs: 0,
     grossProfit: 0,
     netProfit: 0,
+    allOrdersLogisticsCost: 0,
+    recordedRefunds: 0,
     inProgressOrders: inProgressIds.size,
     returnedOrders: returnedIds.size,
     deliveredOrders: deliveredIds.size,
     returnRate: 0,
   }
   let cogs = 0
-  let logistics = 0
   let refunds = 0
   for (const id of deliveredIds) {
     const profit = profitByOrder.get(id)
     cogs += Number(profit?.active_cogs) || 0
-    logistics += Number(profit?.total_logistics_cost) || 0
     refunds += Number(profit?.total_refunds) || 0
   }
+  const allOrdersLogisticsCost = orders.reduce((sum, order) => {
+    return sum + (Number(profitByOrder.get(order.id)?.total_logistics_cost) || 0)
+  }, 0)
   totals.grossProfit = totals.totalSalesRevenue - cogs
-  totals.netProfit = totals.grossProfit - logistics - refunds
+  totals.deliveredOrdersCogs = cogs
+  totals.allOrdersLogisticsCost = allOrdersLogisticsCost
+  totals.recordedRefunds = refunds
+  totals.netProfit = totals.grossProfit - allOrdersLogisticsCost - refunds
   const completedCount = totals.deliveredOrders + totals.returnedOrders
   totals.returnRate = completedCount ? totals.returnedOrders / completedCount * 100 : 0
 

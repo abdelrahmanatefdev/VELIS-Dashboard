@@ -11,8 +11,11 @@ type Analytics = {
   inventoryValue: number
   availableStockValue: number
   totalSalesRevenue: number
+  deliveredOrdersCogs: number
   grossProfit: number
   netProfit: number
+  allOrdersLogisticsCost: number
+  recordedRefunds: number
   inProgressOrders: number
   returnedOrders: number
   deliveredOrders: number
@@ -25,7 +28,9 @@ type Analytics = {
 const initialData: Analytics = {
   totalInventoryPieces: 0, totalPiecesSold: 0, availableStock: 0,
   inventoryValue: 0, availableStockValue: 0, totalSalesRevenue: 0,
-  grossProfit: 0, netProfit: 0, inProgressOrders: 0, returnedOrders: 0,
+  deliveredOrdersCogs: 0,
+  grossProfit: 0, netProfit: 0, allOrdersLogisticsCost: 0,
+  recordedRefunds: 0, inProgressOrders: 0, returnedOrders: 0,
   deliveredOrders: 0, returnRate: 0, damagedPieces: 0, underRepairPieces: 0,
   revenueRecords: [],
 }
@@ -167,9 +172,12 @@ export default function DashboardOverview() {
 
     <section>
       <div className="mb-3"><h2 className="text-sm font-semibold text-[#2A040C]">Profit overview</h2><p className="mt-1 text-xs text-[#6D0B1E]/55">Calculated from delivered orders, recorded COGS, Bosta fees, and recorded refunds.</p></div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <MetricCard label="Gross profit" value={data.grossProfit} hint="Delivered sales revenue − active COGS" accent currency />
-        <MetricCard label="Estimated net profit" value={data.netProfit} hint="Gross profit − logistics − recorded refunds" currency />
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <MetricCard label="Revenue" value={data.totalSalesRevenue} hint="Recognized revenue across orders; delivered sales only" currency />
+        <MetricCard label="COGS" value={data.deliveredOrdersCogs} hint="Cost of delivered order items" currency />
+        <MetricCard label="Logistics" value={data.allOrdersLogisticsCost} hint="Recorded logistics costs across all orders" currency />
+        <MetricCard label="Gross profit" value={data.grossProfit} hint="Delivered revenue − delivered COGS" accent currency />
+        <MetricCard label="Estimated net profit" value={data.netProfit} hint="Gross profit − logistics across all orders − recorded refunds" currency />
       </div>
     </section>
 
