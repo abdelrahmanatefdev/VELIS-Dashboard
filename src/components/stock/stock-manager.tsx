@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import {
   getReadableApiError,
@@ -16,6 +16,7 @@ type StockBatchListItem = {
   production_date: string | null
   received_date: string | null
   total_pieces: number
+  sold_pieces: number
   status: 'Draft' | 'Confirmed' | 'Closed'
   notes: string | null
   created_at: string
@@ -53,6 +54,76 @@ const STATUS_BADGE: Record<string, string> = {
   Closed: 'bg-slate-100 text-slate-600 border-slate-200',
 }
 
+function BatchStatusDropdown({
+  value,
+  onChange,
+}: {
+  value: string
+  onChange: (value: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const options = [
+    { value: 'all', label: 'All statuses' },
+    { value: 'Draft', label: 'Draft' },
+    { value: 'Confirmed', label: 'Confirmed' },
+    { value: 'Closed', label: 'Closed' },
+  ]
+  const selectedLabel = options.find((option) => option.value === value)?.label ?? 'All statuses'
+
+  useEffect(() => {
+    if (!open) return
+    function closeOnOutsideClick(event: MouseEvent) {
+      if (event.target instanceof Node && !rootRef.current?.contains(event.target)) setOpen(false)
+    }
+    document.addEventListener('mousedown', closeOnOutsideClick)
+    return () => document.removeEventListener('mousedown', closeOnOutsideClick)
+  }, [open])
+
+  return (
+    <div ref={rootRef} className="relative w-full sm:w-56">
+      <button
+        type="button"
+        aria-label="Filter batches by status"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((current) => !current)}
+        onKeyDown={(event) => { if (event.key === 'Escape') setOpen(false) }}
+        className={['flex w-full items-center justify-between rounded-xl border px-3.5 py-2 text-left text-sm outline-none transition focus:ring-2 focus:ring-[#6D0B1E]/10', open
+          ? 'border-[#6D0B1E] bg-white text-[#2A040C]'
+          : 'border-[#6D0B1E]/15 bg-[#FAF7F8] text-[#2A040C] hover:border-[#6D0B1E]/35'].join(' ')}
+      >
+        <span>{selectedLabel}</span>
+        <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className={['ml-3 h-4 w-4 text-[#6D0B1E] transition-transform', open ? 'rotate-180' : ''].join(' ')}>
+          <path d="m5 7.5 5 5 5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      {open && (
+        <div role="listbox" aria-label="Batch status" className="absolute left-0 right-0 top-full z-30 mt-2 rounded-xl border border-[#6D0B1E]/15 bg-white p-1.5 shadow-lg">
+          {options.map((option) => {
+            const selected = option.value === value
+            return (
+              <button
+                key={option.value}
+                type="button"
+                role="option"
+                aria-selected={selected}
+                onClick={() => { onChange(option.value); setOpen(false) }}
+                className={['flex min-h-10 w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition', selected
+                  ? 'bg-[#6D0B1E] font-medium text-white'
+                  : 'text-[#2A040C] hover:bg-[#FAF7F8]'].join(' ')}
+              >
+                {option.label}
+                {selected && <span aria-hidden="true">✓</span>}
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
+
 export default function StockManager() {
   const [batches, setBatches] = useState<StockBatchListItem[]>([])
   const [statusFilter, setStatusFilter] = useState<string>('all')
@@ -64,6 +135,7 @@ export default function StockManager() {
   const [isCreateOpen, setIsCreateOpen] = useState(false)
   const [products, setProducts] = useState<ProductOption[]>([])
   const [selectedProductId, setSelectedProductId] = useState('')
+  const [productMenuOpen, setProductMenuOpen] = useState(false)
   const [variants, setVariants] = useState<ProductVariantOption[]>([])
   const [loadingVariants, setLoadingVariants] = useState(false)
   const [quantities, setQuantities] = useState<Record<string, string>>({})
@@ -366,16 +438,7 @@ export default function StockManager() {
           className="min-w-[220px] flex-1 rounded-xl border border-[#6D0B1E]/15 bg-[#FAF7F8] px-3.5 py-2 text-sm text-[#2A040C] outline-none focus:border-[#6D0B1E] focus:bg-white"
         />
 
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="rounded-xl border border-[#6D0B1E]/15 bg-[#FAF7F8] px-3.5 py-2 text-sm text-[#2A040C] outline-none focus:border-[#6D0B1E] focus:bg-white"
-        >
-          <option value="all">All statuses</option>
-          <option value="Draft">Draft</option>
-          <option value="Confirmed">Confirmed</option>
-          <option value="Closed">Closed</option>
-        </select>
+        <BatchStatusDropdown value={statusFilter} onChange={setStatusFilter} />
       </div>
 
       {error && (
@@ -408,9 +471,11 @@ export default function StockManager() {
             <table className="w-full text-left text-sm">
               <thead className="border-b border-[#6D0B1E]/10 bg-[#FAF7F8] text-xs font-semibold uppercase tracking-wider text-[#6D0B1E]/75">
                 <tr>
+                  <th className="px-5 py-3.5">Image</th>
                   <th className="px-5 py-3.5">Batch</th>
                   <th className="px-5 py-3.5">Product</th>
                   <th className="px-5 py-3.5">Pieces</th>
+                  <th className="px-5 py-3.5">Sold pieces</th>
                   <th className="px-5 py-3.5">Total Cost</th>
                   <th className="px-5 py-3.5">Cost / Piece</th>
                   <th className="px-5 py-3.5">Status</th>
@@ -420,6 +485,22 @@ export default function StockManager() {
               <tbody className="divide-y divide-[#6D0B1E]/10">
                 {batches.map((batch) => (
                   <tr key={batch.id} className="hover:bg-[#FAF7F8]/70">
+                    <td className="px-5 py-3">
+                      {batch.product?.image_url ? (
+                        <img
+                          src={batch.product.image_url}
+                          alt={batch.product.name}
+                          className="h-12 w-12 rounded-xl border border-[#6D0B1E]/10 bg-[#FAF7F8] object-cover"
+                        />
+                      ) : (
+                        <div
+                          aria-label="No product image"
+                          className="flex h-12 w-12 items-center justify-center rounded-xl border border-[#6D0B1E]/10 bg-[#FAF7F8] text-xs text-[#6D0B1E]/45"
+                        >
+                          —
+                        </div>
+                      )}
+                    </td>
                     <td className="px-5 py-4 font-semibold text-[#2A040C]">
                       <Link
                         href={`/dashboard/stock/${batch.id}`}
@@ -438,6 +519,9 @@ export default function StockManager() {
                     </td>
                     <td className="px-5 py-4 font-medium text-[#2A040C]">
                       {batch.total_pieces}
+                    </td>
+                    <td className="px-5 py-4 font-medium text-[#2A040C]">
+                      {batch.sold_pieces}
                     </td>
                     <td className="px-5 py-4 text-[#2A040C]/85">
                       {batch.cost_summary.total_batch_cost.toFixed(2)}
@@ -502,19 +586,50 @@ export default function StockManager() {
                   <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#480512]">
                     Product <span className="text-red-500">*</span>
                   </label>
-                  <select
-                    required
-                    value={selectedProductId}
-                    onChange={(e) => handleSelectProduct(e.target.value)}
-                    className="w-full rounded-xl border border-[#6D0B1E]/20 bg-[#FAF7F8] px-3.5 py-2 text-sm outline-none focus:border-[#6D0B1E] focus:bg-white"
-                  >
-                    <option value="">Select a product...</option>
-                    {products.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="relative">
+                    <button
+                      type="button"
+                      aria-haspopup="listbox"
+                      aria-expanded={productMenuOpen}
+                      onClick={() => setProductMenuOpen((open) => !open)}
+                      onKeyDown={(event) => { if (event.key === 'Escape') setProductMenuOpen(false) }}
+                      className="flex w-full items-center justify-between rounded-xl border border-[#6D0B1E]/20 bg-[#FAF7F8] px-3.5 py-2 text-left text-sm text-[#2A040C] outline-none transition hover:border-[#6D0B1E]/35 focus:border-[#6D0B1E] focus:bg-white"
+                    >
+                      <span className={selectedProductId ? 'text-[#2A040C]' : 'text-[#2A040C]/45'}>
+                        {products.find((product) => product.id === selectedProductId)?.name ?? 'Select a product...'}
+                      </span>
+                      <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className={['ml-3 h-4 w-4 shrink-0 text-[#6D0B1E] transition-transform', productMenuOpen ? 'rotate-180' : ''].join(' ')}>
+                        <path d="m5 7.5 5 5 5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    </button>
+                    {productMenuOpen && (
+                      <div role="listbox" aria-label="Products" className="absolute left-0 right-0 top-full z-30 mt-2 max-h-60 overflow-y-auto rounded-xl border border-[#6D0B1E]/15 bg-white p-1.5 shadow-lg">
+                        {products.length === 0 ? (
+                          <p className="px-3 py-2 text-sm text-[#2A040C]/55">No products available</p>
+                        ) : products.map((product) => {
+                          const selected = product.id === selectedProductId
+                          return (
+                            <button
+                              key={product.id}
+                              type="button"
+                              role="option"
+                              aria-selected={selected}
+                              onClick={() => {
+                                handleSelectProduct(product.id)
+                                setProductMenuOpen(false)
+                              }}
+                              className={['flex min-h-10 w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition', selected
+                                ? 'bg-[#6D0B1E] font-medium text-white'
+                                : 'text-[#2A040C] hover:bg-[#FAF7F8]'].join(' ')}
+                            >
+                              <span>{product.name}</span>
+                              {selected && <span aria-hidden="true">✓</span>}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 <div>

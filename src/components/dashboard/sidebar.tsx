@@ -4,12 +4,15 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import LogoutButton from '@/components/auth/logout-button'
 
-const NAV_ITEMS = [
+const PRIMARY_NAV_ITEMS = [
   { label: 'Products', href: '/dashboard/products' },
+  { label: 'Batch', href: '/dashboard/stock' },
+  { label: 'Inventory', href: '/dashboard/inventory' },
+]
+
+const SECONDARY_NAV_ITEMS = [
   { label: 'Sales', href: '/dashboard/sales' },
   { label: 'Orders', href: '/dashboard/orders' },
-  { label: 'Stock', href: '/dashboard/stock' },
-  { label: 'Inventory', href: '/dashboard/inventory' },
   { label: 'Cashbook', href: '/dashboard/cashbook' },
   { label: 'Settings', href: '/dashboard/settings' },
   { label: 'Bosta Test', href: '/dashboard/bosta' },
@@ -33,17 +36,33 @@ export default function DashboardSidebar({
           VELIS
         </Link>
         <nav className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1 text-[11px] font-medium">
-          {NAV_ITEMS.map((item) => {
+          {PRIMARY_NAV_ITEMS.map((item, index) => {
             const active = pathname.startsWith(item.href)
             return (
               <Link
                 key={item.href}
                 href={item.href}
+                style={index === 0 ? { borderLeft: '2px solid rgba(255,255,255,0.5)', marginLeft: 4, paddingLeft: 8 } : undefined}
                 className={`shrink-0 rounded-lg px-1.5 py-1.5 transition ${
                   active
                     ? 'bg-white text-[#480512]'
                     : 'text-white/80 hover:bg-white/10 hover:text-white'
                 }`}
+              >
+                {item.label}
+              </Link>
+            )
+          })}
+          <span aria-hidden="true" className="mx-1 h-6 w-px self-center bg-white/50" />
+          {SECONDARY_NAV_ITEMS.map((item) => {
+            const active = pathname.startsWith(item.href)
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={['shrink-0 rounded-lg px-1.5 py-1.5 transition', active
+                  ? 'bg-white text-[#480512]'
+                  : 'text-white/80 hover:bg-white/10 hover:text-white'].join(' ')}
               >
                 {item.label}
               </Link>
@@ -65,7 +84,8 @@ export default function DashboardSidebar({
           </Link>
 
           <nav className="space-y-1.5">
-            {NAV_ITEMS.map((item) => {
+            <div aria-hidden="true" className="my-4 border-t-2 border-white/35" />
+            {PRIMARY_NAV_ITEMS.map((item) => {
               const active = pathname.startsWith(item.href)
               return (
                 <Link
@@ -76,6 +96,24 @@ export default function DashboardSidebar({
                       ? 'bg-white text-[#480512] shadow-sm'
                       : 'text-rose-100/80 hover:bg-white/10 hover:text-white'
                   }`}
+                >
+                  <span>{item.label}</span>
+                  {active && (
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#6D0B1E]" />
+                  )}
+                </Link>
+              )
+            })}
+            <div aria-hidden="true" className="my-4 border-t-2 border-white/35" />
+            {SECONDARY_NAV_ITEMS.map((item) => {
+              const active = pathname.startsWith(item.href)
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={['flex items-center justify-between rounded-xl px-4 py-2.5 text-sm font-medium transition', active
+                    ? 'bg-white text-[#480512] shadow-sm'
+                    : 'text-rose-100/80 hover:bg-white/10 hover:text-white'].join(' ')}
                 >
                   <span>{item.label}</span>
                   {active && (

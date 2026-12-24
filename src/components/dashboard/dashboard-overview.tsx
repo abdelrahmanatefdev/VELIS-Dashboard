@@ -57,8 +57,8 @@ function makeRevenuePoints(records: Analytics['revenueRecords'], period: Revenue
     const cursor = new Date(begin)
     while (cursor < end) {
       const key = bucket === 'hour' ? `${dateKey(cursor)}-${cursor.getHours()}` : bucket === 'day' ? dateKey(cursor) : `${cursor.getFullYear()}-${cursor.getMonth()}`
-      const label = bucket === 'hour' ? `${String(cursor.getHours()).padStart(2, '0')}:00` : bucket === 'month' ? cursor.toLocaleDateString('en-GB', { month: 'short' }) : cursor.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })
-      map.set(key, { key, label, fullLabel: cursor.toLocaleString('en-GB'), revenue: 0, previousRevenue: 0 })
+      const label = bucket === 'hour' ? `${String(cursor.getHours()).padStart(2, '0')}:00` : bucket === 'month' ? cursor.toLocaleDateString('en-GB', { month: 'short', timeZone: 'Africa/Cairo' }) : cursor.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', timeZone: 'Africa/Cairo' })
+      map.set(key, { key, label, fullLabel: cursor.toLocaleString('en-GB', { timeZone: 'Africa/Cairo' }), revenue: 0, previousRevenue: 0 })
       if (bucket === 'hour') cursor.setHours(cursor.getHours() + 1)
       else if (bucket === 'day') cursor.setDate(cursor.getDate() + 1)
       else cursor.setMonth(cursor.getMonth() + 1)

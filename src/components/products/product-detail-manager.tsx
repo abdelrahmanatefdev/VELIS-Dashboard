@@ -92,6 +92,9 @@ export default function ProductDetailManager({
   const [addingSize, setAddingSize] = useState(false)
   const [sizeError, setSizeError] = useState('')
   const [deletingSizeId, setDeletingSizeId] = useState<string | null>(null)
+  const [editingSizeId, setEditingSizeId] = useState<string | null>(null)
+  const [editingSizeName, setEditingSizeName] = useState('')
+  const [savingSize, setSavingSize] = useState(false)
 
   // Add color form
   const [newColorName, setNewColorName] = useState('')
@@ -99,6 +102,10 @@ export default function ProductDetailManager({
   const [addingColor, setAddingColor] = useState(false)
   const [colorError, setColorError] = useState('')
   const [deletingColorId, setDeletingColorId] = useState<string | null>(null)
+  const [editingColorId, setEditingColorId] = useState<string | null>(null)
+  const [editingColorName, setEditingColorName] = useState('')
+  const [editingColorHex, setEditingColorHex] = useState('#6D0B1E')
+  const [savingColor, setSavingColor] = useState(false)
 
   // Variants grouping & status state
   const [groupBy, setGroupBy] = useState<'size' | 'color'>('size')
@@ -390,6 +397,34 @@ export default function ProductDetailManager({
     }
   }
 
+  async function handleSaveSize(size: ProductSize) {
+    const trimmed = editingSizeName.trim()
+    if (!trimmed) {
+      setSizeError('Please enter a size name.')
+      return
+    }
+    setSavingSize(true)
+    setSizeError('')
+    try {
+      const res = await fetch(`/api/products/${productId}/sizes/${size.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: trimmed }),
+      })
+      const json = await res.json()
+      if (!res.ok || !json.success) {
+        setSizeError(getReadableApiError(json.error, 'Unable to update size.'))
+        return
+      }
+      setEditingSizeId(null)
+      await fetchProduct()
+    } catch {
+      setSizeError('Unable to reach the server. Please try again.')
+    } finally {
+      setSavingSize(false)
+    }
+  }
+
   async function handleAddColor(e: React.FormEvent) {
     e.preventDefault()
     const trimmed = newColorName.trim()
@@ -453,6 +488,34 @@ export default function ProductDetailManager({
       setColorError('Unable to reach the server. Please try again.')
     } finally {
       setDeletingColorId(null)
+    }
+  }
+
+  async function handleSaveColor(color: ProductColor) {
+    const trimmed = editingColorName.trim()
+    if (!trimmed) {
+      setColorError('Please enter a color name.')
+      return
+    }
+    setSavingColor(true)
+    setColorError('')
+    try {
+      const res = await fetch(`/api/products/${productId}/colors/${color.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: trimmed, hex_code: editingColorHex }),
+      })
+      const json = await res.json()
+      if (!res.ok || !json.success) {
+        setColorError(getReadableApiError(json.error, 'Unable to update color.'))
+        return
+      }
+      setEditingColorId(null)
+      await fetchProduct()
+    } catch {
+      setColorError('Unable to reach the server. Please try again.')
+    } finally {
+      setSavingColor(false)
     }
   }
 
@@ -725,11 +788,36 @@ export default function ProductDetailManager({
                 .map((size) => (
                   <li key={size.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
                     <div className="flex items-center gap-2.5">
-                      <span className="font-medium text-[#2A040C]">{size.name}</span>
+                      {editingSizeId === size.id ? (
+                        <input
+                          aria-label="Size name"
+                          value={editingSizeName}
+                          onChange={(event) => setEditingSizeName(event.target.value)}
+                          maxLength={50}
+                          className="w-28 rounded-lg border border-[#6D0B1E]/20 px-2 py-1"
+                        />
+                      ) : (
+                        <span className="font-medium text-[#2A040C]">{size.name}</span>
+                      )}
                       <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${size.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-[#6D0B1E]/10 text-[#6D0B1E]'}`}>
                         {size.is_active ? 'Active' : 'Inactive'}
                       </span>
                     </div>
+                    <div className="flex items-center gap-2">
+                    {editingSizeId === size.id ? (
+                      <>
+                        <button type="button" disabled={savingSize} onClick={() => void handleSaveSize(size)} className="rounded-lg bg-[#6D0B1E] px-2.5 py-1 text-xs font-medium text-white disabled:opacity-50">
+                          {savingSize ? 'Saving...' : 'Save'}
+                        </button>
+                        <button type="button" disabled={savingSize} onClick={() => setEditingSizeId(null)} className="rounded-lg border border-[#6D0B1E]/20 px-2.5 py-1 text-xs font-medium text-[#6D0B1E] disabled:opacity-50">
+                          Cancel
+                        </button>
+                      </>
+                    ) : (
+                      <button type="button" disabled={editingSizeId !== null} onClick={() => { setEditingSizeId(size.id); setEditingSizeName(size.name); setSizeError('') }} className="rounded-lg border border-[#6D0B1E]/20 px-2.5 py-1 text-xs font-medium text-[#6D0B1E] disabled:opacity-50">
+                        Edit
+                      </button>
+                    )}
                     {size.can_delete ? (
                       <button type="button" disabled={deletingSizeId !== null} onClick={() => handleDeleteSize(size)} title="Hard delete this size and its unused variants" className="rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50">
                         {deletingSizeId === size.id ? 'Deleting...' : 'Hard Delete'}
@@ -739,6 +827,7 @@ export default function ProductDetailManager({
                         Used in stock batch
                       </span>
                     )}
+                    </div>
                   </li>
                 ))}
             </ul>
@@ -790,13 +879,38 @@ export default function ProductDetailManager({
               {product.colors.map((color) => (
                 <li key={color.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
                   <div className="flex items-center gap-2.5">
-                    <span className="h-4 w-4 rounded-full border border-black/15" style={{ backgroundColor: color.hex_code ?? '#e2e8f0' }} />
-                    <span className="font-medium text-[#2A040C]">{color.name}</span>
-                    {color.hex_code && <span className="font-mono text-xs text-[#2A040C]/45">{color.hex_code}</span>}
+                    {editingColorId === color.id ? (
+                      <>
+                        <input type="color" aria-label="Color value" value={editingColorHex} onChange={(event) => setEditingColorHex(event.target.value)} className="h-8 w-9 cursor-pointer rounded border p-0.5" />
+                        <input aria-label="Color name" value={editingColorName} onChange={(event) => setEditingColorName(event.target.value)} maxLength={50} className="w-28 rounded-lg border border-[#6D0B1E]/20 px-2 py-1" />
+                        <span className="font-mono text-xs text-[#2A040C]/45">{editingColorHex}</span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="h-4 w-4 rounded-full border border-black/15" style={{ backgroundColor: color.hex_code ?? '#e2e8f0' }} />
+                        <span className="font-medium text-[#2A040C]">{color.name}</span>
+                        {color.hex_code && <span className="font-mono text-xs text-[#2A040C]/45">{color.hex_code}</span>}
+                      </>
+                    )}
                     <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${color.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-[#6D0B1E]/10 text-[#6D0B1E]'}`}>
                       {color.is_active ? 'Active' : 'Inactive'}
                     </span>
                   </div>
+                  <div className="flex items-center gap-2">
+                  {editingColorId === color.id ? (
+                    <>
+                      <button type="button" disabled={savingColor} onClick={() => void handleSaveColor(color)} className="rounded-lg bg-[#6D0B1E] px-2.5 py-1 text-xs font-medium text-white disabled:opacity-50">
+                        {savingColor ? 'Saving...' : 'Save'}
+                      </button>
+                      <button type="button" disabled={savingColor} onClick={() => setEditingColorId(null)} className="rounded-lg border border-[#6D0B1E]/20 px-2.5 py-1 text-xs font-medium text-[#6D0B1E] disabled:opacity-50">
+                        Cancel
+                      </button>
+                    </>
+                  ) : (
+                    <button type="button" disabled={editingColorId !== null} onClick={() => { setEditingColorId(color.id); setEditingColorName(color.name); setEditingColorHex(color.hex_code ?? '#6D0B1E'); setColorError('') }} className="rounded-lg border border-[#6D0B1E]/20 px-2.5 py-1 text-xs font-medium text-[#6D0B1E] disabled:opacity-50">
+                      Edit
+                    </button>
+                  )}
                   {color.can_delete ? (
                     <button type="button" disabled={deletingColorId !== null} onClick={() => handleDeleteColor(color)} title="Hard delete this color and its unused variants" className="rounded-lg border border-red-200 px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-50 disabled:opacity-50">
                       {deletingColorId === color.id ? 'Deleting...' : 'Hard Delete'}
@@ -806,6 +920,7 @@ export default function ProductDetailManager({
                       Used in stock batch
                     </span>
                   )}
+                  </div>
                 </li>
               ))}
             </ul>

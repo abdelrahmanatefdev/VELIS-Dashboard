@@ -216,7 +216,7 @@ export default function BatchDetailManager({ batchId }: { batchId: string }) {
   }
 
   async function handleStartEditingItems() {
-    if (!batch || batch.status !== 'Draft') return
+    if (!batch || batch.status === 'Closed') return
     setLoadingItemVariants(true)
     setActionErr('')
     setActionMsg('')
@@ -543,10 +543,10 @@ export default function BatchDetailManager({ batchId }: { batchId: string }) {
             <p className="text-xs text-[#2A040C]/60">
               {batch.status === 'Draft'
                 ? 'Adjust included variants and quantities before confirming the batch.'
-                : 'Confirmed batch quantities are locked to preserve inventory integrity.'}
+                : 'Confirmed quantities can be adjusted until pieces from this batch are allocated to an order.'}
             </p>
           </div>
-          {batch.status === 'Draft' && !editingItems && (
+          {batch.status !== 'Closed' && !editingItems && (
             <button
               type="button"
               disabled={loadingItemVariants}

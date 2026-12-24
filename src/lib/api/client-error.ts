@@ -55,6 +55,10 @@ export function getReadableApiError(
     }
   }
 
+  if (errorPayload.code === 'BUSINESS_RULE_VIOLATION' && errorPayload.message) {
+    return errorPayload.message
+  }
+
   if (errorPayload.code && ERROR_MESSAGES[errorPayload.code]) {
     return ERROR_MESSAGES[errorPayload.code]
   }

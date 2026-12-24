@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import {
   getReadableApiError,
@@ -30,6 +30,77 @@ type PaginationMeta = {
 type DraftColor = {
   name: string
   hex_code: string
+}
+
+function ProductStatusDropdown({
+  value,
+  onChange,
+}: {
+  value: 'all' | 'true' | 'false'
+  onChange: (value: 'all' | 'true' | 'false') => void
+}) {
+  const [open, setOpen] = useState(false)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const options = [
+    { value: 'all', label: 'All statuses' },
+    { value: 'true', label: 'Active only' },
+    { value: 'false', label: 'Inactive only' },
+  ] as const
+  const selectedLabel = options.find((option) => option.value === value)?.label ?? 'All statuses'
+
+  useEffect(() => {
+    if (!open) return
+    function closeOnOutsideClick(event: MouseEvent) {
+      if (event.target instanceof Node && !rootRef.current?.contains(event.target)) setOpen(false)
+    }
+    document.addEventListener('mousedown', closeOnOutsideClick)
+    return () => document.removeEventListener('mousedown', closeOnOutsideClick)
+  }, [open])
+
+  return (
+    <div ref={rootRef} className="relative w-full sm:w-56">
+      <button
+        type="button"
+        aria-label="Filter products by status"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((current) => !current)}
+        onKeyDown={(event) => { if (event.key === 'Escape') setOpen(false) }}
+        className={['flex h-12 w-full items-center justify-between gap-3 rounded-2xl border px-4 text-left text-sm font-normal outline-none transition focus-visible:ring-2 focus-visible:ring-[#6D0B1E]/20', open
+          ? 'border-[#6D0B1E] bg-white text-[#480512] shadow-[0_0_0_3px_rgba(109,11,30,0.08)]'
+          : 'border-[#6D0B1E]/15 bg-[#FAF7F8] text-[#2A040C] hover:border-[#6D0B1E]/35 hover:bg-white'].join(' ')}
+      >
+        <span className="min-w-0 truncate">{selectedLabel}</span>
+        <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className={['h-4 w-4 shrink-0 text-[#6D0B1E] transition-transform', open ? 'rotate-180' : ''].join(' ')}>
+          <path d="m5 7.5 5 5 5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      {open && (
+        <div className="absolute left-0 right-0 top-full z-40 mt-2 rounded-2xl border border-[#6D0B1E]/15 bg-white p-1.5 shadow-[0_16px_40px_rgba(42,4,12,0.18)]">
+          <div role="listbox" aria-label="Product status" className="space-y-1">
+            {options.map((option) => {
+              const active = option.value === value
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="option"
+                  aria-selected={active}
+                  onClick={() => { onChange(option.value); setOpen(false) }}
+                  className={['flex min-h-11 w-full items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm transition', active
+                    ? 'bg-[#6D0B1E] font-semibold text-white'
+                    : 'text-[#3D0612] hover:bg-[#F6EEF0] focus-visible:bg-[#F6EEF0] focus-visible:outline-none'].join(' ')}
+                >
+                  <span>{option.label}</span>
+                  {active && <span aria-hidden="true">✓</span>}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  )
 }
 
 export default function ProductsManager() {
@@ -397,21 +468,16 @@ export default function ProductsManager() {
             setPage(1)
           }}
           placeholder="Search products by name..."
-          className="min-w-[220px] flex-1 rounded-xl border border-[#6D0B1E]/15 bg-[#FAF7F8] px-3.5 py-2 text-sm text-[#2A040C] placeholder:text-[#6D0B1E]/40 outline-none focus:border-[#6D0B1E] focus:bg-white focus:ring-2 focus:ring-[#6D0B1E]/15"
+          className="h-12 min-w-[220px] flex-1 rounded-2xl border border-[#6D0B1E]/15 bg-[#FAF7F8] px-4 text-sm text-[#2A040C] placeholder:text-[#6D0B1E]/40 outline-none transition focus:border-[#6D0B1E] focus:bg-white focus:ring-2 focus:ring-[#6D0B1E]/15"
         />
 
-        <select
+        <ProductStatusDropdown
           value={statusFilter}
-          onChange={(e) => {
-            setStatusFilter(e.target.value as 'all' | 'true' | 'false')
+          onChange={(value) => {
+            setStatusFilter(value)
             setPage(1)
           }}
-          className="rounded-xl border border-[#6D0B1E]/15 bg-[#FAF7F8] px-3.5 py-2 text-sm text-[#2A040C] outline-none focus:border-[#6D0B1E] focus:bg-white focus:ring-2 focus:ring-[#6D0B1E]/15"
-        >
-          <option value="all">All statuses</option>
-          <option value="true">Active only</option>
-          <option value="false">Inactive only</option>
-        </select>
+        />
       </div>
 
       {error && (
@@ -436,16 +502,16 @@ export default function ProductsManager() {
           </p>
         </div>
       ) : (
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="flex flex-col gap-3">
           {products.map((product) => (
             <article
               key={product.id}
-              className="group flex flex-col overflow-hidden rounded-2xl border border-[#6D0B1E]/12 bg-white shadow-xs transition hover:-translate-y-0.5 hover:border-[#6D0B1E]/25 hover:shadow-md"
+              className="group flex overflow-hidden rounded-2xl border border-[#6D0B1E]/12 bg-white shadow-xs transition hover:border-[#6D0B1E]/25 hover:shadow-md"
             >
               {/* Product Photo */}
               <Link
                 href={`/dashboard/products/${product.id}`}
-                className="relative aspect-[4/3] w-full overflow-hidden bg-gradient-to-br from-[#F6EEF0] via-[#EFE2E5] to-[#E5CFD5]"
+                className="relative h-32 w-28 shrink-0 overflow-hidden bg-gradient-to-br from-[#F6EEF0] via-[#EFE2E5] to-[#E5CFD5] sm:h-36 sm:w-36"
               >
                 {product.image_url ? (
                   // eslint-disable-next-line @next/next/no-img-element
@@ -477,7 +543,7 @@ export default function ProductsManager() {
               </Link>
 
               {/* Card Details */}
-              <div className="flex flex-1 flex-col justify-between p-5">
+              <div className="flex min-w-0 flex-1 flex-col justify-between p-3 sm:flex-row sm:items-center sm:gap-5 sm:p-5">
                 <div>
                   <div className="flex items-start justify-between gap-2">
                     <Link
@@ -502,7 +568,7 @@ export default function ProductsManager() {
                   </p>
                 </div>
 
-                <div className="mt-5 flex items-center gap-2 border-t border-[#6D0B1E]/10 pt-4">
+                <div className="mt-3 flex items-center gap-2 sm:mt-0 sm:min-w-56 sm:border-l sm:border-[#6D0B1E]/10 sm:pl-5">
                   <Link
                     href={`/dashboard/products/${product.id}`}
                     className="flex-1 rounded-xl bg-[#6D0B1E]/10 px-3 py-2 text-center text-xs font-semibold text-[#6D0B1E] transition hover:bg-[#6D0B1E] hover:text-white"

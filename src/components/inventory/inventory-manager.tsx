@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   getReadableApiError,
   type ApiErrorPayload,
@@ -99,6 +99,84 @@ type GroupedMovement =
       item: MovementRow
     }
 
+function MovementFilterDropdown({
+  value,
+  onChange,
+}: {
+  value: string
+  onChange: (value: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const options = [
+    { value: 'StockReceived', label: 'Stock received' },
+    { value: 'ManualIncrease', label: 'Manual increase' },
+    { value: 'ManualDecrease', label: 'Manual decrease' },
+    { value: 'MarkedDamaged', label: 'Marked damaged' },
+    { value: 'RestoredFromDamaged', label: 'Restored from damaged' },
+    { value: 'MarkedUnderRepair', label: 'Marked under repair' },
+    { value: 'RestoredFromRepair', label: 'Restored from repair' },
+    { value: 'SaleShipped', label: 'Sale shipped' },
+    { value: 'DirectSale', label: 'Direct sale' },
+  ]
+  const placeholder = 'All movement types'
+  const selectedLabel = options.find((option) => option.value === value)?.label ?? placeholder
+
+  useEffect(() => {
+    if (!open) return
+    function closeOnOutsideClick(event: MouseEvent) {
+      if (event.target instanceof Node && !rootRef.current?.contains(event.target)) setOpen(false)
+    }
+    document.addEventListener('mousedown', closeOnOutsideClick)
+    return () => document.removeEventListener('mousedown', closeOnOutsideClick)
+  }, [open])
+
+  return (
+    <div ref={rootRef} className="relative w-full sm:w-72">
+      <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-[0.14em] text-[#6D0B1E]/65">Movement type</span>
+      <button
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen((current) => !current)}
+        onKeyDown={(event) => { if (event.key === 'Escape') setOpen(false) }}
+        className={['flex h-12 w-full items-center justify-between gap-3 rounded-2xl border px-4 text-left text-sm font-normal outline-none transition focus-visible:ring-2 focus-visible:ring-[#6D0B1E]/20', open
+          ? 'border-[#6D0B1E] bg-white text-[#480512] shadow-[0_0_0_3px_rgba(109,11,30,0.08)]'
+          : 'border-[#6D0B1E]/15 bg-[#FAF7F8] text-[#2A040C] hover:border-[#6D0B1E]/35 hover:bg-white'].join(' ')}
+      >
+        <span className="min-w-0 truncate">{selectedLabel}</span>
+        <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className={['h-4 w-4 shrink-0 text-[#6D0B1E] transition-transform', open ? 'rotate-180' : ''].join(' ')}>
+          <path d="m5 7.5 5 5 5-5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </button>
+      {open && (
+        <div className="absolute left-0 right-0 top-full z-40 mt-2 max-h-72 overflow-y-auto rounded-2xl border border-[#6D0B1E]/15 bg-white p-1.5 shadow-[0_16px_40px_rgba(42,4,12,0.18)]">
+          <div role="listbox" aria-label="Movement type" className="space-y-1">
+            {[{ value: '', label: placeholder }, ...options].map((option) => {
+              const active = option.value === value
+              return (
+                <button
+                  key={option.value || '__all__'}
+                  type="button"
+                  role="option"
+                  aria-selected={active}
+                  onClick={() => { onChange(option.value); setOpen(false) }}
+                  className={['flex min-h-11 w-full items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 text-left text-sm transition', active
+                    ? 'bg-[#6D0B1E] font-semibold text-white'
+                    : 'text-[#3D0612] hover:bg-[#F6EEF0] focus-visible:bg-[#F6EEF0] focus-visible:outline-none'].join(' ')}
+                >
+                  <span className="truncate">{option.label}</span>
+                  {active && <span aria-hidden="true">✓</span>}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 const ACTION_LABELS: Record<(typeof ADJUSTMENT_ACTIONS)[number], string> = {
   ManualIncrease: 'Manual Increase (+)',
   ManualDecrease: 'Manual Decrease (−)',
@@ -126,6 +204,8 @@ export default function InventoryManager() {
   const [selectedProductId, setSelectedProductId] = useState<string | null>(
     null
   )
+  const [expandedSizeGroups, setExpandedSizeGroups] = useState<Record<string, boolean>>({})
+  const [stockGroupBy, setStockGroupBy] = useState<'size' | 'color'>('size')
 
   // Movements state
   const [movements, setMovements] = useState<MovementRow[]>([])
@@ -331,26 +411,28 @@ export default function InventoryManager() {
     [productGroups]
   )
 
-  const selectedProductVariantsBySize = useMemo(() => {
+  const selectedProductVariantsByGroup = useMemo(() => {
     if (!selectedProductGroup) return []
     const groups = new Map<string, InventoryRow[]>()
     for (const variant of selectedProductGroup.variants) {
-      const sizeName = variant.variant.size?.name ?? 'Other sizes'
-      const group = groups.get(sizeName) ?? []
+      const groupName = stockGroupBy === 'size'
+        ? variant.variant.size?.name ?? 'Other sizes'
+        : variant.variant.color?.name ?? 'Other colors'
+      const group = groups.get(groupName) ?? []
       group.push(variant)
-      groups.set(sizeName, group)
+      groups.set(groupName, group)
     }
     return [...groups.entries()]
-      .map(([sizeName, variants]) => [
-        sizeName,
+      .map(([groupName, variants]) => [
+        groupName,
         [...variants].sort((a, b) =>
-          (a.variant.color?.name ?? '').localeCompare(
-            b.variant.color?.name ?? ''
-          )
+          stockGroupBy === 'size'
+            ? (a.variant.color?.name ?? '').localeCompare(b.variant.color?.name ?? '')
+            : compareSizeNames(a.variant.size?.name ?? '', b.variant.size?.name ?? '')
         ),
       ] as [string, InventoryRow[]])
-      .sort(([a], [b]) => compareSizeNames(a, b))
-  }, [selectedProductGroup])
+      .sort(([a], [b]) => stockGroupBy === 'size' ? compareSizeNames(a, b) : a.localeCompare(b))
+  }, [selectedProductGroup, stockGroupBy])
 
   // Group StockReceived movements by reference_id (batch) into a single expandable entry
   const groupedMovements = useMemo<GroupedMovement[]>(() => {
@@ -700,22 +782,7 @@ export default function InventoryManager() {
         /* Responsive Movement History */
         <div className="space-y-4">
           <div className="rounded-2xl border border-[#6D0B1E]/10 bg-white p-4 shadow-xs">
-            <select
-              value={movementFilter}
-              onChange={(e) => setMovementFilter(e.target.value)}
-              className="w-full rounded-xl border border-[#6D0B1E]/15 bg-[#FAF7F8] px-3.5 py-2 text-sm text-[#2A040C] outline-none focus:border-[#6D0B1E] sm:w-auto"
-            >
-              <option value="">All movement types</option>
-              <option value="StockReceived">StockReceived</option>
-              <option value="ManualIncrease">ManualIncrease</option>
-              <option value="ManualDecrease">ManualDecrease</option>
-              <option value="MarkedDamaged">MarkedDamaged</option>
-              <option value="RestoredFromDamaged">RestoredFromDamaged</option>
-              <option value="MarkedUnderRepair">MarkedUnderRepair</option>
-              <option value="RestoredFromRepair">RestoredFromRepair</option>
-              <option value="SaleShipped">SaleShipped</option>
-              <option value="DirectSale">DirectSale</option>
-            </select>
+            <MovementFilterDropdown value={movementFilter} onChange={setMovementFilter} />
           </div>
 
           <div className="space-y-3">
@@ -936,24 +1003,54 @@ export default function InventoryManager() {
                       Available stock excludes damaged and repair quantities.
                     </p>
                   </div>
-                  <span className="text-[11px] font-medium text-[#2A040C]/50">Sizes shown in clothing order</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[11px] font-medium text-[#2A040C]/55">Group by</span>
+                    <div className="inline-flex rounded-xl border border-[#6D0B1E]/15 bg-white p-1">
+                      {(['size', 'color'] as const).map((grouping) => (
+                        <button
+                          key={grouping}
+                          type="button"
+                          aria-pressed={stockGroupBy === grouping}
+                          onClick={() => setStockGroupBy(grouping)}
+                          className={['rounded-lg px-3 py-1.5 text-xs font-semibold capitalize transition', stockGroupBy === grouping ? 'bg-[#6D0B1E] text-white' : 'text-[#6D0B1E] hover:bg-[#FAF7F8]'].join(' ')}
+                        >
+                          {grouping}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
 
-                <div className="grid gap-3 xl:grid-cols-2">
-                  {selectedProductVariantsBySize.map(([sizeName, variants]) => (
-                    <section key={sizeName} className="overflow-hidden rounded-2xl border border-[#6D0B1E]/12 bg-white">
-                      <div className="flex items-center justify-between border-b border-[#6D0B1E]/10 bg-[#F7F0F2] px-4 py-3">
-                        <h4 className="text-sm font-bold text-[#2A040C]">Size {sizeName}</h4>
-                        <span className="text-[11px] text-[#2A040C]/50">{variants.length} color{variants.length === 1 ? '' : 's'}</span>
-                      </div>
-                      <div className="space-y-2 p-3">
+                <div className="flex flex-col gap-3">
+                  {selectedProductVariantsByGroup.map(([groupName, variants]) => {
+                    const groupKey = stockGroupBy + ':' + groupName
+                    const expanded = expandedSizeGroups[groupKey] ?? false
+                    const sizeAvailable = variants.reduce((sum, variant) => sum + variant.available_quantity, 0)
+                    return (
+                    <section key={groupKey} className="overflow-hidden rounded-2xl border border-[#6D0B1E]/12 bg-white">
+                      <button
+                        type="button"
+                        aria-expanded={expanded}
+                        onClick={() => setExpandedSizeGroups((current) => ({ ...current, [groupKey]: !expanded }))}
+                        className="flex w-full items-center justify-between gap-3 bg-[#F7F0F2] px-4 py-3 text-left transition hover:bg-[#F1E5E8]"
+                      >
+                        <span className="flex min-w-0 items-center gap-3">
+                          <span aria-hidden="true" className="text-xs text-[#6D0B1E]">{expanded ? '⌄' : '›'}</span>
+                          {stockGroupBy === 'color' && <span className="h-4 w-4 shrink-0 rounded-full border border-black/15" style={{ backgroundColor: variants[0]?.variant.color?.hex_code ?? '#e2e8f0' }} />}
+                          <span className="text-sm font-bold text-[#2A040C]">{stockGroupBy === 'size' ? 'Size ' + groupName : groupName}</span>
+                        </span>
+                        <span className="shrink-0 text-[11px] text-[#2A040C]/55">
+                          {variants.length} {stockGroupBy === 'size' ? 'color' : 'size'}{variants.length === 1 ? '' : 's'} · {sizeAvailable} available
+                        </span>
+                      </button>
+                      {expanded && <div className="space-y-2 border-t border-[#6D0B1E]/10 p-3">
                         {variants.map((v) => (
                           <div key={v.id} className="rounded-xl border border-[#6D0B1E]/10 p-3">
                             <div className="flex items-center justify-between gap-3">
                               <div className="flex min-w-0 items-center gap-2.5">
-                                <span className="h-4 w-4 shrink-0 rounded-full border border-black/15" style={{ backgroundColor: v.variant.color?.hex_code ?? '#e2e8f0' }} />
+                                {stockGroupBy === 'size' && <span className="h-4 w-4 shrink-0 rounded-full border border-black/15" style={{ backgroundColor: v.variant.color?.hex_code ?? '#e2e8f0' }} />}
                                 <div className="min-w-0">
-                                  <p className="truncate text-sm font-semibold text-[#2A040C]">{v.variant.color?.name ?? 'No color'}</p>
+                                  <p className="truncate text-sm font-semibold text-[#2A040C]">{stockGroupBy === 'size' ? v.variant.color?.name ?? 'No color' : 'Size ' + (v.variant.size?.name ?? 'Other sizes')}</p>
                                   <p className="truncate font-mono text-[10px] text-[#2A040C]/45">{v.variant.sku}</p>
                                 </div>
                               </div>
@@ -983,9 +1080,10 @@ export default function InventoryManager() {
                             </button>
                           </div>
                         ))}
-                      </div>
+                      </div>}
                     </section>
-                  ))}
+                    )
+                  })}
                 </div>
               </section>
             </div>

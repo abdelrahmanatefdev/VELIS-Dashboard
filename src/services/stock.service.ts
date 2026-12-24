@@ -84,6 +84,52 @@ export async function listStockBatches(query: ListStockBatchesQuery) {
     throw mapStockError(error, 'Failed to fetch stock batches')
   }
 
+  const batchIds = (data ?? []).map((batch) => batch.id)
+  const { data: batchItems, error: batchItemsError } = batchIds.length
+    ? await supabase.from('stock_batch_items').select('id, stock_batch_id').in('stock_batch_id', batchIds)
+    : { data: [], error: null }
+  if (batchItemsError) {
+    throw mapStockError(batchItemsError, 'Failed to load sold quantities')
+  }
+
+  const itemToBatch = new Map(
+    (batchItems ?? []).map((item) => [item.id, item.stock_batch_id])
+  )
+  const batchIdByLayer = new Map<string, string>()
+  if (itemToBatch.size) {
+    const { data: layers, error: layersError } = await supabase
+      .from('stock_layers')
+      .select('id, stock_batch_item_id')
+      .in('stock_batch_item_id', [...itemToBatch.keys()])
+    if (layersError) {
+      throw mapStockError(layersError, 'Failed to load sold quantities')
+    }
+    for (const layer of layers ?? []) {
+      const batchId = itemToBatch.get(layer.stock_batch_item_id)
+      if (batchId) batchIdByLayer.set(layer.id, batchId)
+    }
+  }
+
+  const soldPiecesByBatch = new Map<string, number>()
+  if (batchIdByLayer.size) {
+    const { data: allocations, error: allocationsError } = await supabase
+      .from('order_item_stock_allocations')
+      .select('stock_layer_id, quantity')
+      .in('stock_layer_id', [...batchIdByLayer.keys()])
+    if (allocationsError) {
+      throw mapStockError(allocationsError, 'Failed to load sold quantities')
+    }
+    for (const allocation of allocations ?? []) {
+      const batchId = batchIdByLayer.get(allocation.stock_layer_id)
+      if (batchId) {
+        soldPiecesByBatch.set(
+          batchId,
+          (soldPiecesByBatch.get(batchId) ?? 0) + allocation.quantity
+        )
+      }
+    }
+  }
+
   const items = (data ?? []).map((batch) => {
     const costs = (batch.costs as Array<{ amount: number }> | null) ?? []
     const expenses = (batch.expenses as Array<{ amount: number }> | null) ?? []
@@ -100,6 +146,7 @@ export async function listStockBatches(query: ListStockBatchesQuery) {
       production_date: batch.production_date,
       received_date: batch.received_date,
       total_pieces: batch.total_pieces,
+      sold_pieces: soldPiecesByBatch.get(batch.id) ?? 0,
       status: batch.status,
       notes: batch.notes,
       created_at: batch.created_at,
