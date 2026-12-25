@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { getReadableApiError } from '@/lib/api/client-error'
+import { displayFinancialAccountName } from '@/lib/financial/account-name'
+import FinancialCategoriesSettings from './financial-categories-settings'
 
 type Account = {
   financial_account_id: string
@@ -58,7 +60,7 @@ export default function FinancialSettingsManager() {
       const rows = (json.data ?? []) as Account[]
       setAccounts(rows)
       setBalances(Object.fromEntries(rows.map((row) => [row.financial_account_id, String(row.opening_balance ?? 0)])))
-      setSuccess(`${account.name} opening balance saved.`)
+      setSuccess(`${displayFinancialAccountName(account.name)} opening balance saved.`)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to save opening balance.')
     } finally {
@@ -82,7 +84,7 @@ export default function FinancialSettingsManager() {
           <article key={account.financial_account_id} className="rounded-2xl border border-[#6D0B1E]/10 bg-white p-5 shadow-sm sm:p-6">
             <div className="flex items-start justify-between gap-4">
               <div>
-                <h2 className="text-lg font-semibold text-[#2A040C]">{account.name}</h2>
+                <h2 className="text-lg font-semibold text-[#2A040C]">{displayFinancialAccountName(account.name)}</h2>
                 <p className="mt-1 text-xs capitalize text-[#6D0B1E]/60">{account.account_type} account</p>
               </div>
               <div className="text-right">
@@ -110,6 +112,7 @@ export default function FinancialSettingsManager() {
           </article>
         ))}
       </div>
+      <FinancialCategoriesSettings />
     </section>
   )
 }

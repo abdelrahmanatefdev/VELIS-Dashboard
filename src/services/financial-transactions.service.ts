@@ -19,7 +19,13 @@ export async function listFinancialTransactions(
     if (!category) return { items: [], meta: { page: query.page, limit: query.limit, total: 0, totalPages: 0 } }
     movementQuery = movementQuery.eq('financial_category_id', category.id)
   }
-  if (query.account) {
+  if (query.accounts === 'velis') {
+    const { data: accounts, error } = await supabase.from('financial_accounts').select('id').in('name', ['Visa', 'Cash'])
+    if (error) throw mapFinancialError(error)
+    const accountIds = (accounts ?? []).map((account) => account.id)
+    if (accountIds.length === 0) return { items: [], meta: { page: query.page, limit: query.limit, total: 0, totalPages: 0 } }
+    movementQuery = movementQuery.in('financial_account_id', accountIds)
+  } else if (query.account) {
     const { data: account, error } = await supabase.from('financial_accounts').select('id').eq('name', query.account).maybeSingle()
     if (error) throw mapFinancialError(error)
     if (!account) return { items: [], meta: { page: query.page, limit: query.limit, total: 0, totalPages: 0 } }

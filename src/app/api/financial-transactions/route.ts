@@ -16,6 +16,7 @@ export async function GET(request: NextRequest) {
       page: request.nextUrl.searchParams.get('page') ?? undefined,
       limit: request.nextUrl.searchParams.get('limit') ?? undefined,
       account: request.nextUrl.searchParams.get('account') ?? undefined,
+      accounts: request.nextUrl.searchParams.get('accounts') ?? undefined,
       direction: request.nextUrl.searchParams.get('direction') ?? undefined,
       category: request.nextUrl.searchParams.get('category') ?? undefined,
       from: request.nextUrl.searchParams.get('from') ?? undefined,

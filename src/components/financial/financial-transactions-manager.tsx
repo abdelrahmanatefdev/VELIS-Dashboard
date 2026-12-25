@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type SetStateAction } from 'react'
 import { getReadableApiError } from '@/lib/api/client-error'
+import { displayFinancialAccountName } from '@/lib/financial/account-name'
 
 type Movement = {
   id: string
@@ -64,7 +65,7 @@ export default function FinancialTransactionsManager() {
       {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
       <div className="grid gap-3 rounded-2xl border border-[#6D0B1E]/10 bg-white p-4 sm:grid-cols-2 lg:grid-cols-3">
         <label className="text-xs font-semibold text-[#6D0B1E]/75">Search description or reference<input value={filters.search} onChange={(event) => setFilters((current) => ({ ...current, search: event.target.value }))} placeholder="Search transactions…" className="mt-1.5 h-11 w-full rounded-xl border border-[#6D0B1E]/15 bg-[#FAF7F8] px-3 text-sm font-normal text-[#2A040C] outline-none focus:border-[#6D0B1E]" /></label>
-        <label className="text-xs font-semibold text-[#6D0B1E]/75">Account<select value={filters.account} onChange={(event) => setFilters((current) => ({ ...current, account: event.target.value }))} className="mt-1.5 h-11 w-full rounded-xl border border-[#6D0B1E]/15 bg-[#FAF7F8] px-3 text-sm font-normal text-[#2A040C] outline-none focus:border-[#6D0B1E]"><option value="">All accounts</option><option>InstaPay</option><option>Bosta Wallet</option></select></label>
+        <label className="text-xs font-semibold text-[#6D0B1E]/75">Account<select value={filters.account} onChange={(event) => setFilters((current) => ({ ...current, account: event.target.value }))} className="mt-1.5 h-11 w-full rounded-xl border border-[#6D0B1E]/15 bg-[#FAF7F8] px-3 text-sm font-normal text-[#2A040C] outline-none focus:border-[#6D0B1E]"><option value="">All accounts</option><option value="Visa">Visa</option><option value="Bosta Wallet">Bosta Wallet</option><option value="Cash">Cash</option></select></label>
         <label className="text-xs font-semibold text-[#6D0B1E]/75">Direction<select value={filters.direction} onChange={(event) => setFilters((current) => ({ ...current, direction: event.target.value }))} className="mt-1.5 h-11 w-full rounded-xl border border-[#6D0B1E]/15 bg-[#FAF7F8] px-3 text-sm font-normal text-[#2A040C] outline-none focus:border-[#6D0B1E]"><option value="">All movements</option><option value="inflow">Money in</option><option value="outflow">Money out</option><option value="transfer">Transfers</option></select></label>
         <label className="text-xs font-semibold text-[#6D0B1E]/75">Category<select value={filters.category} onChange={(event) => setFilters((current) => ({ ...current, category: event.target.value }))} className="mt-1.5 h-11 w-full rounded-xl border border-[#6D0B1E]/15 bg-[#FAF7F8] px-3 text-sm font-normal text-[#2A040C] outline-none focus:border-[#6D0B1E]"><option value="">All categories</option>{['Customer payments','Bosta settlements','Owner investments','Loans received','Other income','Fabric purchases','Manufacturing payments','Printing payments','Advertising','Shipping fees','Packaging','Salaries','Rent','Software subscriptions','Refunds','Owner withdrawals','Loan repayments','Other expenses','Stock and production costs','Order collection','Bosta shipping fees','FlexShip collection','Order payment','Order adjustment'].map((category) => <option key={category}>{category}</option>)}</select></label>
         <label className="text-xs font-semibold text-[#6D0B1E]/75">From<input type="date" value={filters.from} onChange={(event) => setFilters((current) => ({ ...current, from: event.target.value }))} className="mt-1.5 h-11 w-full rounded-xl border border-[#6D0B1E]/15 bg-[#FAF7F8] px-3 text-sm font-normal text-[#2A040C] outline-none focus:border-[#6D0B1E]" /></label>
@@ -85,7 +86,7 @@ export default function FinancialTransactionsManager() {
                   <td className="whitespace-nowrap px-4 py-3 text-xs text-[#6D0B1E]/70">{new Date(item.occurred_at).toLocaleString()}</td>
                   <td className="max-w-xs px-4 py-3"><p className="truncate font-medium text-[#2A040C]">{item.description || 'Financial movement'}</p>{item.reference_number && <p className="mt-0.5 truncate text-xs text-gray-500">{item.reference_number}</p>}</td>
                   <td className="px-4 py-3 text-[#2A040C]/75">{item.category?.name ?? '—'}</td>
-                  <td className="px-4 py-3 text-[#2A040C]/75">{item.account_name}</td>
+                  <td className="px-4 py-3 text-[#2A040C]/75">{displayFinancialAccountName(item.account_name)}</td>
                   <td className="px-4 py-3"><span className={`rounded-full px-2.5 py-1 text-xs font-medium capitalize ${inflow ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-[#6D0B1E]'}`}>{label}</span></td>
                   <td className={`whitespace-nowrap px-4 py-3 text-right font-semibold tabular-nums ${inflow ? 'text-emerald-700' : 'text-[#6D0B1E]'}`}>{inflow ? '+' : '−'} EGP {Number(item.amount).toFixed(2)}</td>
                 </tr>

@@ -58,7 +58,12 @@ export const listBostaTransactionsQuerySchema = z.object({
 export const bostaWebhookPayloadSchema = z
   .object({
     _id: z.string().trim().min(1, '_id is required'),
-    trackingNumber: z.string().trim().min(1, 'trackingNumber is required'),
+    trackingNumber: z.union([
+      z.string().trim().min(1, 'trackingNumber is required'),
+      z.number().int().safe(),
+    ]).transform((value) => String(value).trim()).pipe(
+      z.string().min(1, 'trackingNumber is required')
+    ),
     state: z.coerce.number().int(),
     type: z.string().trim().min(1, 'type is required'),
     cod: z.coerce.number().optional(),

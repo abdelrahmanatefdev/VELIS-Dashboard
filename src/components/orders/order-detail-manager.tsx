@@ -637,7 +637,7 @@ export default function OrderDetailManager({ orderId }: { orderId: string }) {
             }
             className="rounded-xl border border-[#6D0B1E]/20 bg-white px-3 py-2 text-xs outline-none"
           >
-            <option value="instapay">InstaPay</option>
+            <option value="instapay">Visa</option>
             <option value="manual_adjustment">Manual Adjustment</option>
           </select>
           <select

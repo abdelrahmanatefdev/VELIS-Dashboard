@@ -3,8 +3,47 @@ import { createClient } from '@/lib/supabase/server'
 import { AppError } from '@/lib/api/response'
 import type { z } from 'zod'
 import type { openingBalanceSchema } from '@/lib/validations/financial-settings.schema'
+import type { financialCategorySchema } from '@/lib/validations/financial-category.schema'
 
-const TRACKED_ACCOUNTS = ['InstaPay', 'Bosta Wallet'] as const
+const TRACKED_ACCOUNTS = ['Visa', 'Bosta Wallet', 'Cash'] as const
+const AUTOMATION_CATEGORIES = new Set(['Stock and production costs', 'Bosta shipping fees', 'FlexShip collection', 'Order payment', 'Order collection', 'Order adjustment'])
+
+export async function listFinancialCategories() {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('financial_categories').select('id, name, direction, accounting_treatment, is_active').order('name')
+  if (error) throw mapFinancialError(error)
+  return (data ?? []).map((category) => ({ ...category, is_system: AUTOMATION_CATEGORIES.has(category.name) }))
+}
+
+export async function createFinancialCategory(input: z.infer<typeof financialCategorySchema>) {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('financial_categories').insert(input).select('id, name, direction, accounting_treatment, is_active').single()
+  if (error) throw mapFinancialError(error)
+  return data
+}
+
+export async function updateFinancialCategory(id: string, input: z.infer<typeof financialCategorySchema>) {
+  const supabase = await createClient()
+  const { data: current, error: lookupError } = await supabase.from('financial_categories').select('name').eq('id', id).maybeSingle()
+  if (lookupError) throw mapFinancialError(lookupError)
+  if (!current) throw new AppError('NOT_FOUND', 'Financial category not found.', 404)
+  if (AUTOMATION_CATEGORIES.has(current.name)) throw new AppError('SYSTEM_CATEGORY', 'This category is used by automatic ledger posting and cannot be edited.', 409)
+  const { data, error } = await supabase.from('financial_categories').update(input).eq('id', id).select('id, name, direction, accounting_treatment, is_active').single()
+  if (error) throw mapFinancialError(error)
+  return data
+}
+
+export async function deleteFinancialCategory(id: string) {
+  const supabase = await createClient()
+  const { data: current, error: lookupError } = await supabase.from('financial_categories').select('name').eq('id', id).maybeSingle()
+  if (lookupError) throw mapFinancialError(lookupError)
+  if (!current) throw new AppError('NOT_FOUND', 'Financial category not found.', 404)
+  if (AUTOMATION_CATEGORIES.has(current.name)) throw new AppError('SYSTEM_CATEGORY', 'This category is used by automatic ledger posting and cannot be deleted.', 409)
+  const { error } = await supabase.from('financial_categories').delete().eq('id', id)
+  if (error?.code === '23503') throw new AppError('CATEGORY_IN_USE', 'This category has transactions and cannot be deleted.', 409)
+  if (error) throw mapFinancialError(error)
+  return { id }
+}
 
 export async function getFinancialSettings() {
   const supabase = await createClient()

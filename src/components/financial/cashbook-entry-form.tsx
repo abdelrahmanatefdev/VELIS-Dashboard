@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { cashbookRequest, fieldClass, labelClass, localDateTime, Notice, primaryClass, type CashbookOptions } from './cashbook-ui'
+import { displayFinancialAccountName } from '@/lib/financial/account-name'
 
-export default function CashbookEntryForm({ mode, onSaved }: { mode: 'entry' | 'transfer'; onSaved: () => void }) {
+export default function CashbookEntryForm({ mode, onSaved, initialAccountName }: { mode: 'entry' | 'transfer'; onSaved: () => void; initialAccountName?: string }) {
   const [options, setOptions] = useState<CashbookOptions | null>(null)
   const [direction, setDirection] = useState<'inflow' | 'outflow'>('outflow')
   const [account, setAccount] = useState('')
@@ -22,6 +23,11 @@ export default function CashbookEntryForm({ mode, onSaved }: { mode: 'entry' | '
     if (options) return
     cashbookRequest().then(setOptions).catch((err: Error) => setError(err.message))
   }, [mode, options])
+
+  useEffect(() => {
+    if (!options || !initialAccountName) return
+    setAccount((current) => current || options.accounts.find((item) => item.name === initialAccountName)?.id || '')
+  }, [initialAccountName, options])
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -49,8 +55,8 @@ export default function CashbookEntryForm({ mode, onSaved }: { mode: 'entry' | '
       {!options ? <p className="text-sm text-gray-500">Loading accounts and categories…</p> : <>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {mode === 'entry' && <label className={labelClass}>Direction<select className={fieldClass} value={direction} onChange={(e) => { setDirection(e.target.value as typeof direction); setCategory('') }}><option value="outflow">Money out</option><option value="inflow">Money in</option></select></label>}
-          <label className={labelClass}>{mode === 'transfer' ? 'From account' : 'Account'}<select required className={fieldClass} value={account} onChange={(e) => setAccount(e.target.value)}><option value="">Select account</option>{options.accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
-          {mode === 'transfer' ? <label className={labelClass}>To account<select required className={fieldClass} value={target} onChange={(e) => setTarget(e.target.value)}><option value="">Select account</option>{options.accounts.filter((a) => a.id !== account).map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+          <label className={labelClass}>{mode === 'transfer' ? 'From account' : 'Account'}<select required className={fieldClass} value={account} onChange={(e) => setAccount(e.target.value)}><option value="">Select account</option>{options.accounts.map((a) => <option key={a.id} value={a.id}>{displayFinancialAccountName(a.name)}</option>)}</select></label>
+          {mode === 'transfer' ? <label className={labelClass}>To account<select required className={fieldClass} value={target} onChange={(e) => setTarget(e.target.value)}><option value="">Select account</option>{options.accounts.filter((a) => a.id !== account).map((a) => <option key={a.id} value={a.id}>{displayFinancialAccountName(a.name)}</option>)}</select></label>
             : <label className={labelClass}>Category<select required className={fieldClass} value={category} onChange={(e) => setCategory(e.target.value)}><option value="">Select category</option>{options.categories.filter((c) => c.accounting_treatment !== 'transfer' && (c.direction === direction || c.direction === 'both')).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
           <label className={labelClass}>Amount (EGP)<input required type="number" min="0.01" step="0.01" className={fieldClass} value={amount} onChange={(e) => setAmount(e.target.value)} /></label>
           <label className={labelClass}>Date and time<input required type="datetime-local" className={fieldClass} value={date} onChange={(e) => setDate(e.target.value)} /></label>

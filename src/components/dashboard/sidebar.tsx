@@ -13,10 +13,14 @@ const PRIMARY_NAV_ITEMS = [
 const SECONDARY_NAV_ITEMS = [
   { label: 'Sales', href: '/dashboard/sales' },
   { label: 'Orders', href: '/dashboard/orders' },
-  { label: 'Cashbook', href: '/dashboard/cashbook' },
   { label: 'Settings', href: '/dashboard/settings' },
-  { label: 'Bosta Test', href: '/dashboard/bosta' },
+  { label: 'Bosta Wallet', href: '/dashboard/bosta-wallet' },
+  { label: 'Velis Account', href: '/dashboard/velis-account' },
 ]
+const GENERAL_NAV_ITEMS = SECONDARY_NAV_ITEMS.filter((item) => !['/dashboard/bosta-wallet', '/dashboard/velis-account'].includes(item.href))
+const DESKTOP_SECONDARY_NAV_ITEMS = SECONDARY_NAV_ITEMS.filter((item) => item.href !== '/dashboard/settings')
+const DESKTOP_GENERAL_NAV_ITEMS = DESKTOP_SECONDARY_NAV_ITEMS.filter((item) => !['/dashboard/bosta-wallet', '/dashboard/velis-account'].includes(item.href))
+const FINANCIAL_NAV_ITEMS = DESKTOP_SECONDARY_NAV_ITEMS.filter((item) => ['/dashboard/bosta-wallet', '/dashboard/velis-account'].includes(item.href))
 
 export default function DashboardSidebar({
   userEmail,
@@ -54,7 +58,7 @@ export default function DashboardSidebar({
             )
           })}
           <span aria-hidden="true" className="mx-1 h-6 w-px self-center bg-white/50" />
-          {SECONDARY_NAV_ITEMS.map((item) => {
+          {GENERAL_NAV_ITEMS.map((item) => {
             const active = pathname.startsWith(item.href)
             return (
               <Link
@@ -68,6 +72,22 @@ export default function DashboardSidebar({
               </Link>
             )
           })}
+          <span aria-hidden="true" className="mx-1 h-6 w-px self-center bg-white/50" />
+          {FINANCIAL_NAV_ITEMS.map((item) => {
+            const active = pathname.startsWith(item.href)
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`shrink-0 rounded-lg px-1.5 py-1.5 transition ${active
+                  ? 'bg-white text-[#480512]'
+                  : 'text-white/80 hover:bg-white/10 hover:text-white'}`}
+              >
+                {item.label}
+              </Link>
+            )
+          })}
+          <span aria-hidden="true" className="mx-1 h-6 w-px self-center bg-white/50" />
         </nav>
       </header>
 
@@ -105,7 +125,7 @@ export default function DashboardSidebar({
               )
             })}
             <div aria-hidden="true" className="my-4 border-t-2 border-white/35" />
-            {SECONDARY_NAV_ITEMS.map((item) => {
+            {DESKTOP_GENERAL_NAV_ITEMS.map((item) => {
               const active = pathname.startsWith(item.href)
               return (
                 <Link
@@ -122,6 +142,22 @@ export default function DashboardSidebar({
                 </Link>
               )
             })}
+            <div aria-hidden="true" className="my-4 border-t-2 border-white/35" />
+            {FINANCIAL_NAV_ITEMS.map((item) => {
+              const active = pathname.startsWith(item.href)
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={`flex items-center justify-between rounded-xl px-4 py-2.5 text-sm font-medium transition ${active
+                    ? 'bg-white text-[#480512] shadow-sm'
+                    : 'text-rose-100/80 hover:bg-white/10 hover:text-white'}`}
+                >
+                  <span>{item.label}</span>
+                  {active && <span className="h-1.5 w-1.5 rounded-full bg-[#6D0B1E]" />}
+                </Link>
+              )
+            })}
           </nav>
         </div>
 
@@ -131,7 +167,15 @@ export default function DashboardSidebar({
               {userEmail}
             </p>
           )}
-          <LogoutButton />
+          <div className="flex items-center gap-2">
+            <LogoutButton />
+            <Link href="/dashboard/settings" aria-label="Settings" title="Settings" className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl border transition ${pathname.startsWith('/dashboard/settings') ? 'border-white bg-white text-[#480512]' : 'border-white/15 bg-white/10 text-white hover:bg-white/20'}`}>
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="h-[18px] w-[18px]" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 8.25a3.75 3.75 0 1 0 0 7.5 3.75 3.75 0 0 0 0-7.5Z" />
+                <path d="m19.4 15 .08.08a1.75 1.75 0 0 1-2.48 2.48l-.08-.08a1.75 1.75 0 0 0-2.98 1.24v.12a1.75 1.75 0 0 1-3.5 0v-.12a1.75 1.75 0 0 0-2.98-1.24l-.08.08a1.75 1.75 0 1 1-2.48-2.48l.08-.08a1.75 1.75 0 0 0-1.24-2.98h-.12a1.75 1.75 0 0 1 0-3.5h.12a1.75 1.75 0 0 0 1.24-2.98l-.08-.08a1.75 1.75 0 1 1 2.48-2.48l.08.08a1.75 1.75 0 0 0 2.98-1.24v-.12a1.75 1.75 0 0 1 3.5 0v.12a1.75 1.75 0 0 0 2.98 1.24l.08-.08a1.75 1.75 0 1 1 2.48 2.48l-.08.08a1.75 1.75 0 0 0 1.24 2.98h.12a1.75 1.75 0 0 1 0 3.5h-.12A1.75 1.75 0 0 0 19.4 15Z" />
+              </svg>
+            </Link>
+          </div>
         </div>
       </aside>
     </>
