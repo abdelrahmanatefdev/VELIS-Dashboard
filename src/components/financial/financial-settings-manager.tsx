@@ -15,6 +15,7 @@ type Account = {
 }
 
 export default function FinancialSettingsManager() {
+  const [activeTab, setActiveTab] = useState<'accounts' | 'categories'>('accounts')
   const [accounts, setAccounts] = useState<Account[]>([])
   const [balances, setBalances] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
@@ -79,7 +80,32 @@ export default function FinancialSettingsManager() {
       {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
       {success && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{success}</p>}
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div role="tablist" aria-label="Financial settings" className="flex w-full gap-1 rounded-xl border border-[#6D0B1E]/10 bg-white p-1.5 shadow-sm sm:w-fit">
+        <button
+          type="button"
+          role="tab"
+          id="account-settings-tab"
+          aria-selected={activeTab === 'accounts'}
+          aria-controls="account-settings-panel"
+          onClick={() => setActiveTab('accounts')}
+          className={`min-h-10 flex-1 rounded-lg px-4 text-sm font-semibold transition sm:flex-none ${activeTab === 'accounts' ? 'bg-[#6D0B1E] text-white shadow-sm' : 'text-[#6D0B1E]/70 hover:bg-[#FAF7F8]'}`}
+        >
+          Account settings
+        </button>
+        <button
+          type="button"
+          role="tab"
+          id="financial-categories-tab"
+          aria-selected={activeTab === 'categories'}
+          aria-controls="financial-categories-panel"
+          onClick={() => setActiveTab('categories')}
+          className={`min-h-10 flex-1 rounded-lg px-4 text-sm font-semibold transition sm:flex-none ${activeTab === 'categories' ? 'bg-[#6D0B1E] text-white shadow-sm' : 'text-[#6D0B1E]/70 hover:bg-[#FAF7F8]'}`}
+        >
+          Financial categories
+        </button>
+      </div>
+
+      {activeTab === 'accounts' ? <div role="tabpanel" id="account-settings-panel" aria-labelledby="account-settings-tab" className="grid gap-4 lg:grid-cols-2">
         {loading ? <div className="rounded-2xl border border-[#6D0B1E]/10 bg-white p-6 text-sm text-[#6D0B1E]/65">Loading accounts…</div> : accounts.map((account) => (
           <article key={account.financial_account_id} className="rounded-2xl border border-[#6D0B1E]/10 bg-white p-5 shadow-sm sm:p-6">
             <div className="flex items-start justify-between gap-4">
@@ -111,8 +137,7 @@ export default function FinancialSettingsManager() {
             <p className="mt-2 text-xs text-[#6D0B1E]/55">Account balance = opening balance + recorded money movements.</p>
           </article>
         ))}
-      </div>
-      <FinancialCategoriesSettings />
+      </div> : <div role="tabpanel" id="financial-categories-panel" aria-labelledby="financial-categories-tab"><FinancialCategoriesSettings /></div>}
     </section>
   )
 }
