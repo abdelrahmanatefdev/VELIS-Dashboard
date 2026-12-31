@@ -17,10 +17,11 @@ type StockBatchListItem = {
   received_date: string | null
   total_pieces: number
   sold_pieces: number
+  sold_pieces_value: number
   status: 'Draft' | 'Confirmed' | 'Closed'
   notes: string | null
   created_at: string
-  product: { id: string; name: string; image_url: string | null } | null
+  product: { id: string; name: string; image_url: string | null; default_selling_price: number } | null
   cost_summary: {
     total_production_cost: number
     total_expenses: number
@@ -476,6 +477,7 @@ export default function StockManager() {
                   <th className="px-5 py-3.5">Product</th>
                   <th className="px-5 py-3.5">Pieces</th>
                   <th className="px-5 py-3.5">Sold pieces</th>
+                  <th className="px-5 py-3.5">Sold Pieces Value</th>
                   <th className="px-5 py-3.5">Total Cost</th>
                   <th className="px-5 py-3.5">Cost / Piece</th>
                   <th className="px-5 py-3.5">Status</th>
@@ -522,6 +524,9 @@ export default function StockManager() {
                     </td>
                     <td className="px-5 py-4 font-medium text-[#2A040C]">
                       {batch.sold_pieces}
+                    </td>
+                    <td className="px-5 py-4 whitespace-nowrap font-medium text-[#2A040C]">
+                      EGP {batch.sold_pieces_value.toLocaleString('en-EG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                     </td>
                     <td className="px-5 py-4 text-[#2A040C]/85">
                       {batch.cost_summary.total_batch_cost.toFixed(2)}

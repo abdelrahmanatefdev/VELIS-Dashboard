@@ -5,6 +5,7 @@ import {
   getReadableApiError,
   type ApiErrorPayload,
 } from '@/lib/api/client-error'
+import DateRangePicker from '@/components/ui/date-range-picker'
 
 type SalesItem = {
   id: string
@@ -25,7 +26,7 @@ type SalesOrder = {
   order_number: string
   created_at: string
   type: string
-  final_status: 'Delivered' | 'Returned to business'
+  final_status: 'Delivered' | 'Returned to business' | 'Paid' | 'Unpaid'
   revenue: number
   logistic_cost: number
   cogs: number
@@ -135,19 +136,24 @@ export default function SalesManager() {
           Sales ledger
         </h1>
         <p className="mt-1 text-sm text-[#6D0B1E]/70">
-          Delivered and returned orders with their variants and order-level
-          profitability.
+          Bosta and Shopify orders, plus completed direct sales, with variants and profitability.
         </p>
       </div>
 
       <form onSubmit={(event) => { event.preventDefault(); setPage(1); setFilters({ ...draftFilters }) }} className="rounded-2xl border border-[#6D0B1E]/12 bg-white p-4 shadow-xs sm:p-5">
         <div className="mb-4"><h2 className="text-sm font-semibold text-[#2A040C]">Filter sales</h2><p className="mt-1 text-xs text-[#6D0B1E]/60">Search final orders by status, type, and order date.</p></div>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <label className="text-xs font-medium text-[#6D0B1E]/75">Order number<input value={draftFilters.search} onChange={(event) => setDraftFilters({ ...draftFilters, search: event.target.value })} placeholder="Search order #" className="mt-1.5 h-11 w-full rounded-xl border border-[#6D0B1E]/15 bg-[#FAF7F8] px-3 text-sm font-normal text-[#2A040C] outline-none focus:border-[#6D0B1E]" /></label>
-          <label className="text-xs font-medium text-[#6D0B1E]/75">Status<select value={draftFilters.status} onChange={(event) => setDraftFilters({ ...draftFilters, status: event.target.value })} className="mt-1.5 h-11 w-full rounded-xl border border-[#6D0B1E]/15 bg-[#FAF7F8] px-3 text-sm font-normal text-[#2A040C] outline-none focus:border-[#6D0B1E]"><option value="">All statuses</option><option value="delivered">Delivered</option><option value="returned">Returned to business</option></select></label>
-          <label className="text-xs font-medium text-[#6D0B1E]/75">Order type<select value={draftFilters.type} onChange={(event) => setDraftFilters({ ...draftFilters, type: event.target.value })} className="mt-1.5 h-11 w-full rounded-xl border border-[#6D0B1E]/15 bg-[#FAF7F8] px-3 text-sm font-normal text-[#2A040C] outline-none focus:border-[#6D0B1E]"><option value="">All types</option><option value="shopify">Shopify Order</option><option value="bosta">Bosta Order</option></select></label>
-          <label className="text-xs font-medium text-[#6D0B1E]/75">From date<input type="date" value={draftFilters.date_from} max={draftFilters.date_to || undefined} onChange={(event) => setDraftFilters({ ...draftFilters, date_from: event.target.value })} className="mt-1.5 h-11 w-full rounded-xl border border-[#6D0B1E]/15 bg-[#FAF7F8] px-3 text-sm font-normal text-[#2A040C] outline-none focus:border-[#6D0B1E]" /></label>
-          <label className="text-xs font-medium text-[#6D0B1E]/75">To date<input type="date" value={draftFilters.date_to} min={draftFilters.date_from || undefined} onChange={(event) => setDraftFilters({ ...draftFilters, date_to: event.target.value })} className="mt-1.5 h-11 w-full rounded-xl border border-[#6D0B1E]/15 bg-[#FAF7F8] px-3 text-sm font-normal text-[#2A040C] outline-none focus:border-[#6D0B1E]" /></label>
+          <label className="text-xs font-medium text-[#6D0B1E]/75">Status<select value={draftFilters.status} onChange={(event) => setDraftFilters({ ...draftFilters, status: event.target.value })} className="mt-1.5 h-11 w-full rounded-xl border border-[#6D0B1E]/15 bg-[#FAF7F8] px-3 text-sm font-normal text-[#2A040C] outline-none focus:border-[#6D0B1E]"><option value="">All statuses</option><option value="delivered">Delivered</option><option value="returned">Returned to business</option><option value="paid">Paid</option><option value="unpaid">Unpaid</option></select></label>
+          <label className="text-xs font-medium text-[#6D0B1E]/75">Order type<select value={draftFilters.type} onChange={(event) => setDraftFilters({ ...draftFilters, type: event.target.value })} className="mt-1.5 h-11 w-full rounded-xl border border-[#6D0B1E]/15 bg-[#FAF7F8] px-3 text-sm font-normal text-[#2A040C] outline-none focus:border-[#6D0B1E]"><option value="">All types</option><option value="shopify">Shopify Order</option><option value="bosta">Bosta Order</option><option value="direct">Direct Sale</option></select></label>
+          <div className="flex flex-col gap-1.5 text-xs font-medium text-[#6D0B1E]/75">
+            <span>Order date range</span>
+            <DateRangePicker
+              from={draftFilters.date_from}
+              to={draftFilters.date_to}
+              onChange={(date_from, date_to) => setDraftFilters((current) => ({ ...current, date_from, date_to }))}
+            />
+          </div>
         </div>
         <div className="mt-4 flex flex-wrap gap-2"><button type="submit" className="rounded-xl bg-[#6D0B1E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#530816]">Apply filters</button><button type="button" onClick={() => { setDraftFilters(emptyFilters); setFilters({ ...emptyFilters }); setPage(1) }} className="rounded-xl border border-[#6D0B1E]/15 px-4 py-2 text-sm font-medium text-[#6D0B1E] hover:bg-[#FAF7F8]">Clear filters</button></div>
       </form>
@@ -165,10 +171,10 @@ export default function SalesManager() {
         <div className="flex flex-col gap-1 border-b border-[#6D0B1E]/10 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
           <div>
             <h2 className="text-sm font-semibold text-[#2A040C]">
-              Final order status
+              Sales ledger
             </h2>
             <p className="text-xs text-[#6D0B1E]/65">
-              Delivered or returned to business
+              Finalized orders and completed direct sales
             </p>
           </div>
           <span className="text-xs font-medium text-[#6D0B1E]/70">
@@ -183,10 +189,10 @@ export default function SalesManager() {
         ) : sales.length === 0 ? (
           <div className="p-12 text-center">
             <p className="text-sm font-semibold text-[#2A040C]">
-              No final orders yet
+              No sales found
             </p>
             <p className="mt-1 text-xs text-[#6D0B1E]/65">
-              Delivered and returned Bosta orders will appear here.
+              Delivered or returned orders and completed direct sales will appear here.
             </p>
           </div>
         ) : (
@@ -217,7 +223,7 @@ export default function SalesManager() {
                         sku: null,
                         quantity: 0,
                       }]
-                  const delivered = order.final_status === 'Delivered'
+                  const positiveStatus = order.final_status === 'Delivered' || order.final_status === 'Paid'
 
                   return rows.map((variant, index) => (
                     <tr
@@ -253,7 +259,7 @@ export default function SalesManager() {
                             {order.order_number}
                           </td>
                           <td rowSpan={rows.length} className="px-4 py-3.5 align-top">
-                            <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-semibold ${delivered ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'}`}>
+                            <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-semibold ${positiveStatus ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-800'}`}>
                               {order.final_status}
                             </span>
                           </td>

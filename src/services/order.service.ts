@@ -41,6 +41,7 @@ export async function listOrders(query: z.infer<typeof listOrdersQuerySchema>) {
   let dbQuery = supabase
     .from('shopify_orders')
     .select(orderSelect, { count: 'exact' })
+    .neq('order_source', 'direct')
     .order('created_at', { ascending: false })
     .range(from, to)
 

@@ -53,7 +53,9 @@ export default function FinancialSettingsManager() {
         body: JSON.stringify({
           account_id: account.financial_account_id,
           opening_balance: balances[account.financial_account_id],
-          opening_balance_at: account.opening_balance_at ?? new Date().toISOString(),
+          opening_balance_at: account.opening_balance_at
+            ? new Date(account.opening_balance_at).toISOString()
+            : new Date().toISOString(),
         }),
       })
       const json = await response.json()

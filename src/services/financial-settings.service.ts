@@ -6,7 +6,7 @@ import type { openingBalanceSchema } from '@/lib/validations/financial-settings.
 import type { financialCategorySchema } from '@/lib/validations/financial-category.schema'
 
 const TRACKED_ACCOUNTS = ['Visa', 'Bosta Wallet', 'Cash'] as const
-const AUTOMATION_CATEGORIES = new Set(['Stock and production costs', 'Bosta shipping fees', 'FlexShip collection', 'Order payment', 'Order collection', 'Order adjustment'])
+const AUTOMATION_CATEGORIES = new Set(['Stock and production costs', 'Bosta shipping fees', 'FlexShip collection', 'Order payment', 'Order collection', 'Order adjustment', 'Customer payments'])
 
 export async function listFinancialCategories() {
   const supabase = await createClient()
@@ -47,14 +47,40 @@ export async function deleteFinancialCategory(id: string) {
 
 export async function getFinancialSettings() {
   const supabase = await createClient()
-  const { data, error } = await supabase
-    .from('financial_account_balances')
-    .select('*')
-    .in('name', [...TRACKED_ACCOUNTS])
-    .order('name')
+  const [{ data, error }, { data: movements, error: movementsError }] = await Promise.all([
+    supabase
+      .from('financial_account_balances')
+      .select('*')
+      .in('name', [...TRACKED_ACCOUNTS])
+      .order('name'),
+    supabase
+      .from('financial_movements')
+      .select('financial_account_id, movement_type, amount'),
+  ])
 
   if (error) throw mapFinancialError(error)
-  return data ?? []
+  if (movementsError) throw mapFinancialError(movementsError)
+
+  const totalsByAccount = new Map<string, { inflow: number; outflow: number }>()
+  for (const m of movements ?? []) {
+    const entry = totalsByAccount.get(m.financial_account_id) ?? { inflow: 0, outflow: 0 }
+    const amt = Number(m.amount) || 0
+    if (m.movement_type === 'inflow' || m.movement_type === 'transfer_in') {
+      entry.inflow += amt
+    } else if (m.movement_type === 'outflow' || m.movement_type === 'transfer_out') {
+      entry.outflow += amt
+    }
+    totalsByAccount.set(m.financial_account_id, entry)
+  }
+
+  return (data ?? []).map((row) => {
+    const totals = totalsByAccount.get(row.financial_account_id) ?? { inflow: 0, outflow: 0 }
+    return {
+      ...row,
+      total_inflow: totals.inflow,
+      total_outflow: totals.outflow,
+    }
+  })
 }
 
 export async function updateOpeningBalance(

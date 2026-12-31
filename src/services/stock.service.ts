@@ -60,7 +60,7 @@ export async function listStockBatches(query: ListStockBatchesQuery) {
   let dbQuery = supabase
     .from('stock_batches')
     .select(
-      '*, product:products(id, name, image_url), costs:stock_batch_costs(amount), expenses:stock_batch_expenses(amount)',
+      '*, product:products(id, name, image_url, default_selling_price), costs:stock_batch_costs(amount), expenses:stock_batch_expenses(amount)',
       { count: 'exact' }
     )
     .order('created_at', { ascending: false })
@@ -139,6 +139,9 @@ export async function listStockBatches(query: ListStockBatchesQuery) {
     const costPerPiece =
       batch.total_pieces > 0 ? totalBatchCost / batch.total_pieces : 0
 
+    const soldPieces = soldPiecesByBatch.get(batch.id) ?? 0
+    const defaultSellingPrice = Number(batch.product?.default_selling_price) || 0
+
     return {
       id: batch.id,
       product_id: batch.product_id,
@@ -146,7 +149,8 @@ export async function listStockBatches(query: ListStockBatchesQuery) {
       production_date: batch.production_date,
       received_date: batch.received_date,
       total_pieces: batch.total_pieces,
-      sold_pieces: soldPiecesByBatch.get(batch.id) ?? 0,
+      sold_pieces: soldPieces,
+      sold_pieces_value: soldPieces * defaultSellingPrice,
       status: batch.status,
       notes: batch.notes,
       created_at: batch.created_at,

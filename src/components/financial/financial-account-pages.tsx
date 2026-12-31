@@ -3,11 +3,21 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { getReadableApiError } from '@/lib/api/client-error'
 import { cashbookRequest, fieldClass, labelClass, localDateTime, type CashbookOptions } from './cashbook-ui'
+import DateRangePicker from '@/components/ui/date-range-picker'
 
 type AccountPageConfig = { dbName: 'Bosta Wallet' | 'Visa' | 'Cash'; label: string; description: string }
-type AccountBalance = { financial_account_id: string; name: string; current_balance: number; opening_balance: number }
+type AccountBalance = {
+  financial_account_id: string
+  name: string
+  current_balance: number
+  opening_balance: number
+  total_inflow?: number
+  total_outflow?: number
+}
 type Movement = {
   id: string
+  financial_account_id: string
+  financial_category_id: string | null
   movement_type: 'inflow' | 'outflow' | 'transfer_in' | 'transfer_out' | 'opening_balance'
   amount: number
   description: string | null
@@ -15,6 +25,14 @@ type Movement = {
   occurred_at: string
   account_name: string
   category: { name: string } | null
+  is_manual?: boolean
+}
+
+function toLocalDateTimeInput(iso: string) {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return localDateTime()
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
 const MERGED_KEY = 'velis'
@@ -36,16 +54,32 @@ function movementLabel(type: Movement['movement_type']) {
   return 'Opening balance'
 }
 
-function TransactionTable({ items, loading, includeAccount }: { items: Movement[]; loading: boolean; includeAccount: boolean }) {
-  const columns = includeAccount ? 6 : 5
+function TransactionTable({
+  items,
+  loading,
+  includeAccount,
+  showActions = false,
+  deletingId,
+  onEdit,
+  onDelete,
+}: {
+  items: Movement[]
+  loading: boolean
+  includeAccount: boolean
+  showActions?: boolean
+  deletingId?: string | null
+  onEdit?: (movement: Movement) => void
+  onDelete?: (movement: Movement) => void
+}) {
+  const columns = (includeAccount ? 6 : 5) + (showActions ? 1 : 0)
   return <div className="overflow-x-auto rounded-xl border border-[#6D0B1E]/10">
     <table className="w-full min-w-[700px] text-left text-xs">
-      <thead className="bg-[#FAF7F8] text-[10px] uppercase tracking-wider text-[#6D0B1E]/65"><tr><th className="px-3 py-3 font-bold">Date</th>{includeAccount && <th className="px-3 py-3 font-bold">Account</th>}<th className="px-3 py-3 font-bold">Type</th><th className="px-3 py-3 font-bold">Description</th><th className="px-3 py-3 font-bold">Category</th><th className="px-3 py-3 text-right font-bold">Amount</th></tr></thead>
+      <thead className="bg-[#FAF7F8] text-[10px] uppercase tracking-wider text-[#6D0B1E]/65"><tr><th className="px-3 py-3 font-bold">Date</th>{includeAccount && <th className="px-3 py-3 font-bold">Account</th>}<th className="px-3 py-3 font-bold">Type</th><th className="px-3 py-3 font-bold">Description</th><th className="px-3 py-3 font-bold">Category</th><th className="px-3 py-3 text-right font-bold">Amount</th>{showActions && <th className="px-3 py-3 text-right font-bold">Actions</th>}</tr></thead>
       <tbody className="divide-y divide-[#6D0B1E]/[0.07]">
         {loading && items.length === 0 ? <tr><td colSpan={columns} className="px-3 py-9 text-center text-[#6D0B1E]/60">Loading transactions…</td></tr> : items.length === 0 ? <tr><td colSpan={columns} className="px-3 py-9 text-center text-[#6D0B1E]/60">No transactions recorded.</td></tr> : items.map((movement) => {
           const inflow = movement.movement_type === 'inflow' || movement.movement_type === 'transfer_in'
           const description = movement.description || movement.reference_number || '—'
-          return <tr key={movement.id} className="text-[#2A040C]/75"><td className="whitespace-nowrap px-3 py-3">{dateTime.format(new Date(movement.occurred_at))}</td>{includeAccount && <td className="whitespace-nowrap px-3 py-3 font-medium text-[#2A040C]">{movement.account_name}</td>}<td className="whitespace-nowrap px-3 py-3">{movementLabel(movement.movement_type)}</td><td className="max-w-[300px] truncate px-3 py-3 text-[#2A040C]" title={description}>{description}</td><td className="px-3 py-3">{movement.category?.name ?? (movement.movement_type.startsWith('transfer') ? 'Account transfer' : '—')}</td><td className={`whitespace-nowrap px-3 py-3 text-right font-semibold tabular-nums ${inflow ? 'text-emerald-700' : 'text-rose-700'}`}>{inflow ? '+' : '−'}{money(Number(movement.amount))}</td></tr>
+          return <tr key={movement.id} className="text-[#2A040C]/75"><td className="whitespace-nowrap px-3 py-3">{dateTime.format(new Date(movement.occurred_at))}</td>{includeAccount && <td className="whitespace-nowrap px-3 py-3 font-medium text-[#2A040C]">{movement.account_name}</td>}<td className="whitespace-nowrap px-3 py-3">{movementLabel(movement.movement_type)}</td><td className="max-w-[300px] truncate px-3 py-3 text-[#2A040C]" title={description}>{description}</td><td className="px-3 py-3">{movement.category?.name ?? (movement.movement_type.startsWith('transfer') ? 'Account transfer' : '—')}</td><td className={`whitespace-nowrap px-3 py-3 text-right font-semibold tabular-nums ${inflow ? 'text-emerald-700' : 'text-rose-700'}`}>{inflow ? '+' : '−'}{money(Number(movement.amount))}</td>{showActions && <td className="whitespace-nowrap px-3 py-3 text-right">{movement.is_manual ? <div className="inline-flex items-center gap-1.5"><button type="button" onClick={() => onEdit?.(movement)} disabled={deletingId === movement.id} className="rounded-lg border border-[#6D0B1E]/15 px-2.5 py-1 text-[11px] font-semibold text-[#6D0B1E] hover:bg-[#FAF7F8] disabled:opacity-40">Edit</button><button type="button" onClick={() => onDelete?.(movement)} disabled={deletingId === movement.id} className="rounded-lg border border-red-200 px-2.5 py-1 text-[11px] font-semibold text-red-700 hover:bg-red-50 disabled:opacity-40">{deletingId === movement.id ? '…' : 'Delete'}</button></div> : <span className="text-[11px] text-[#2A040C]/35">—</span>}</td>}</tr>
         })}
       </tbody>
     </table>
@@ -62,13 +96,64 @@ export default function FinancialAccountPages({ title, subtitle, accounts, merge
   const [transferOpen, setTransferOpen] = useState(false)
   const [manualEntryOpen, setManualEntryOpen] = useState(false)
   const [operatingExpenseOpen, setOperatingExpenseOpen] = useState(false)
+  const [editingMovement, setEditingMovement] = useState<Movement | null>(null)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [categoryOptions, setCategoryOptions] = useState<string[]>([])
+  const [velisFilters, setVelisFilters] = useState({
+    search: '',
+    account: '',
+    direction: '',
+    category: '',
+    from: '',
+    to: '',
+  })
+
+  function updateVelisFilter(patch: Partial<typeof velisFilters>) {
+    setPages((current) => ({ ...current, [MERGED_KEY]: 1 }))
+    setVelisFilters((current) => ({ ...current, ...patch }))
+  }
+
+  useEffect(() => {
+    if (!mergeTransactions) return
+    cashbookRequest()
+      .then((data) => {
+        const loaded = data as CashbookOptions
+        setCategoryOptions(loaded.categories.map((c) => c.name))
+      })
+      .catch(() => {})
+  }, [mergeTransactions])
 
   const load = useCallback(async () => {
     setLoading(true)
     setError('')
     try {
+      const mergedParams = new URLSearchParams({
+        page: String(pages[MERGED_KEY] ?? 1),
+        limit: '20',
+      })
+      if (velisFilters.account) {
+        mergedParams.set('account', velisFilters.account)
+      } else {
+        mergedParams.set('accounts', 'velis')
+      }
+      if (velisFilters.search.trim()) {
+        mergedParams.set('search', velisFilters.search.trim())
+      }
+      if (velisFilters.direction) {
+        mergedParams.set('direction', velisFilters.direction)
+      }
+      if (velisFilters.category) {
+        mergedParams.set('category', velisFilters.category)
+      }
+      if (velisFilters.from) {
+        mergedParams.set('from', velisFilters.from)
+      }
+      if (velisFilters.to) {
+        mergedParams.set('to', velisFilters.to)
+      }
+
       const movementQueries = mergeTransactions
-        ? [{ key: MERGED_KEY, label: title, query: `accounts=velis&page=${pages[MERGED_KEY] ?? 1}&limit=20` }]
+        ? [{ key: MERGED_KEY, label: title, query: mergedParams.toString() }]
         : accounts.map((account) => ({ key: account.dbName, label: account.label, query: `account=${encodeURIComponent(account.dbName)}&page=${pages[account.dbName] ?? 1}&limit=20` }))
       const [balanceResponse, ...movementResponses] = await Promise.all([
         fetch('/api/financial-settings', { cache: 'no-store' }),
@@ -93,14 +178,64 @@ export default function FinancialAccountPages({ title, subtitle, accounts, merge
     } finally {
       setLoading(false)
     }
-  }, [accounts, mergeTransactions, pages, title])
+  }, [accounts, mergeTransactions, pages, title, velisFilters])
 
   useEffect(() => { void load() }, [load])
 
   const balanceCard = (account: AccountPageConfig) => {
     const balance = balances.find((row) => row.name === account.dbName)
+    const currentBalance = Number(balance?.current_balance ?? 0)
+    const moneyIn = Number(balance?.total_inflow ?? 0)
+    const moneyOut = Number(balance?.total_outflow ?? 0)
+    const totalFlow = moneyIn + moneyOut
+    const inShare = totalFlow > 0 ? (moneyIn / totalFlow) * 100 : 50
+
     return <article key={account.dbName} className="rounded-2xl border border-[#6D0B1E]/10 bg-white p-5 shadow-sm sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-lg font-semibold text-[#2A040C]">{account.label}</h2><p className="mt-1 text-xs text-[#6D0B1E]/60">{account.description}</p></div><div className="text-right"><p className="text-[10px] font-bold uppercase tracking-wider text-[#6D0B1E]/55">Current balance</p><p className="mt-1 text-xl font-semibold tabular-nums text-[#6D0B1E]">{money(Number(balance?.current_balance ?? 0))}</p></div></div>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h2 className="text-lg font-semibold text-[#2A040C]">{account.label}</h2>
+          <p className="mt-1 text-xs text-[#6D0B1E]/60">{account.description}</p>
+        </div>
+      </div>
+      <div className="mt-5 flex flex-wrap items-center gap-5">
+        <div
+          className="grid h-28 w-28 shrink-0 place-items-center rounded-full"
+          style={{
+            background: `conic-gradient(#6D0B1E 0% ${inShare}%, #E8BFC7 ${inShare}% 100%)`,
+          }}
+        >
+          <div className="grid h-[76px] w-[76px] place-items-center rounded-full bg-white px-1 text-center">
+            <span className="text-xs font-bold leading-tight tabular-nums text-[#2A040C]">
+              {Math.round(currentBalance).toLocaleString('en-EG')}
+            </span>
+            <span className="text-[9px] uppercase tracking-wide text-[#6D0B1E]/55">
+              EGP
+            </span>
+          </div>
+        </div>
+        <div className="flex-1 space-y-2.5 text-xs">
+          <p className="flex items-center gap-2">
+            <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#6D0B1E]" />
+            <span className="text-[#6D0B1E]/65">Money in</span>
+            <strong className="ml-auto font-semibold tabular-nums text-emerald-700">
+              +{money(moneyIn)}
+            </strong>
+          </p>
+          <p className="flex items-center gap-2">
+            <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#E8BFC7]" />
+            <span className="text-[#6D0B1E]/65">Money out</span>
+            <strong className="ml-auto font-semibold tabular-nums text-rose-700">
+              −{money(moneyOut)}
+            </strong>
+          </p>
+          <p className="flex items-center gap-2 border-t border-[#6D0B1E]/10 pt-2">
+            <span className="text-[#6D0B1E]/75 font-medium">Current balance</span>
+            <strong className="ml-auto font-bold tabular-nums text-[#2A040C]">
+              {money(currentBalance)}
+            </strong>
+          </p>
+        </div>
+      </div>
     </article>
   }
 
@@ -109,18 +244,111 @@ export default function FinancialAccountPages({ title, subtitle, accounts, merge
   const lastPage = totalPages[transactionKey] ?? 0
   const transactionItems = transactions[transactionKey] ?? []
 
+  async function handleDeleteManual(movement: Movement) {
+    if (!window.confirm(`Delete this manual transaction (${money(Number(movement.amount))})?`)) {
+      return
+    }
+    setDeletingId(movement.id)
+    setError('')
+    try {
+      const response = await fetch(`/api/financial-transactions/${movement.id}`, {
+        method: 'DELETE',
+      })
+      const json = await response.json()
+      if (!response.ok || !json.success) {
+        throw new Error(getReadableApiError(json.error, 'Unable to delete transaction.'))
+      }
+      await load()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to delete transaction.')
+    } finally {
+      setDeletingId(null)
+    }
+  }
+
   return <section className="space-y-6">
     <header className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[0.2em] text-[#6D0B1E]/60">Finance · Accounts</p><h1 className="mt-2 text-3xl font-semibold tracking-tight text-[#2A040C]">{title}</h1><p className="mt-2 text-sm text-[#6D0B1E]/70">{subtitle}</p></div><div className="flex flex-wrap gap-2">{mergeTransactions && <><button type="button" onClick={() => setManualEntryOpen(true)} className="h-10 rounded-xl border border-[#6D0B1E]/15 bg-white px-4 text-sm font-semibold text-[#6D0B1E] hover:bg-[#FAF7F8]">Manual entry</button><button type="button" onClick={() => setOperatingExpenseOpen(true)} className="h-10 rounded-xl border border-[#6D0B1E]/15 bg-white px-4 text-sm font-semibold text-[#6D0B1E] hover:bg-[#FAF7F8]">Operating expense</button></>}<button type="button" onClick={() => setTransferOpen(true)} className="h-10 rounded-xl bg-[#6D0B1E] px-4 text-sm font-semibold text-white hover:bg-[#530816]">Transfer funds</button><button type="button" onClick={() => void load()} disabled={loading} className="h-10 rounded-xl border border-[#6D0B1E]/15 bg-white px-4 text-sm font-semibold text-[#6D0B1E] hover:bg-[#FAF7F8] disabled:opacity-50">{loading ? 'Refreshing…' : 'Refresh'}</button></div></header>
     {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
     {transferOpen && <TransferFundsForm accounts={balances} preferredFrom={accounts.length === 1 ? accounts[0].dbName : 'Visa'} onClose={() => setTransferOpen(false)} onSaved={() => { setTransferOpen(false); void load() }} />}
     {manualEntryOpen && <ManualFinancialEntryForm onClose={() => setManualEntryOpen(false)} onSaved={() => { setManualEntryOpen(false); void load() }} />}
     {operatingExpenseOpen && <ManualFinancialEntryForm operatingExpense onClose={() => setOperatingExpenseOpen(false)} onSaved={() => { setOperatingExpenseOpen(false); void load() }} />}
+    {editingMovement && <ManualFinancialEntryForm initialMovement={editingMovement} onClose={() => setEditingMovement(null)} onSaved={() => { setEditingMovement(null); void load() }} />}
 
     {mergeTransactions ? <>
       <div className="grid gap-4 sm:grid-cols-2">{accounts.map(balanceCard)}</div>
       <article className="overflow-hidden rounded-2xl border border-[#6D0B1E]/10 bg-white p-4 shadow-sm sm:p-5">
         <div className="mb-3 flex items-center justify-between gap-3"><div><h2 className="text-sm font-semibold text-[#2A040C]">Visa and Cash transactions</h2><p className="mt-1 text-xs text-[#6D0B1E]/55">Combined by date, newest first</p></div>{lastPage > 0 && <span className="text-[11px] text-[#6D0B1E]/55">Page {page} of {lastPage}</span>}</div>
-        <TransactionTable items={transactionItems} loading={loading} includeAccount />
+        <div className="mb-4 flex flex-wrap items-center gap-2.5 rounded-xl border border-[#6D0B1E]/10 bg-[#FAF7F8] p-3">
+          <input
+            type="search"
+            value={velisFilters.search}
+            onChange={(event) => updateVelisFilter({ search: event.target.value })}
+            placeholder="Search description or reference…"
+            className="h-9 min-w-[180px] flex-1 rounded-xl border border-[#6D0B1E]/15 bg-white px-3 text-xs text-[#2A040C] outline-none focus:border-[#6D0B1E]"
+          />
+          <select
+            value={velisFilters.account}
+            onChange={(event) => updateVelisFilter({ account: event.target.value })}
+            className="h-9 rounded-xl border border-[#6D0B1E]/15 bg-white px-3 text-xs text-[#2A040C] outline-none focus:border-[#6D0B1E]"
+          >
+            <option value="">All accounts</option>
+            <option value="Visa">Visa</option>
+            <option value="Cash">Cash</option>
+          </select>
+          <select
+            value={velisFilters.direction}
+            onChange={(event) => updateVelisFilter({ direction: event.target.value })}
+            className="h-9 rounded-xl border border-[#6D0B1E]/15 bg-white px-3 text-xs text-[#2A040C] outline-none focus:border-[#6D0B1E]"
+          >
+            <option value="">All types</option>
+            <option value="inflow">Money in</option>
+            <option value="outflow">Money out</option>
+            <option value="transfer">Transfers</option>
+          </select>
+          <select
+            value={velisFilters.category}
+            onChange={(event) => updateVelisFilter({ category: event.target.value })}
+            className="h-9 rounded-xl border border-[#6D0B1E]/15 bg-white px-3 text-xs text-[#2A040C] outline-none focus:border-[#6D0B1E]"
+          >
+            <option value="">All categories</option>
+            {categoryOptions.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat}
+              </option>
+            ))}
+          </select>
+          <DateRangePicker
+            from={velisFilters.from}
+            to={velisFilters.to}
+            onChange={(nextFrom, nextTo) =>
+              updateVelisFilter({ from: nextFrom, to: nextTo })
+            }
+          />
+          {(velisFilters.search ||
+            velisFilters.account ||
+            velisFilters.direction ||
+            velisFilters.category ||
+            velisFilters.from ||
+            velisFilters.to) && (
+            <button
+              type="button"
+              onClick={() =>
+                updateVelisFilter({
+                  search: '',
+                  account: '',
+                  direction: '',
+                  category: '',
+                  from: '',
+                  to: '',
+                })
+              }
+              className="h-9 rounded-xl border border-[#6D0B1E]/15 bg-white px-3 text-xs font-semibold text-[#6D0B1E] hover:bg-white/80"
+            >
+              Clear filters
+            </button>
+          )}
+        </div>
+        <TransactionTable items={transactionItems} loading={loading} includeAccount showActions deletingId={deletingId} onEdit={(movement) => setEditingMovement(movement)} onDelete={(movement) => void handleDeleteManual(movement)} />
         <div className="mt-3 flex justify-end gap-2"><button type="button" disabled={loading || page <= 1} onClick={() => setPages((current) => ({ ...current, [MERGED_KEY]: page - 1 }))} className="rounded-lg border border-[#6D0B1E]/15 px-3 py-1.5 text-xs font-medium text-[#6D0B1E] disabled:opacity-40">Previous</button><button type="button" disabled={loading || page >= lastPage} onClick={() => setPages((current) => ({ ...current, [MERGED_KEY]: page + 1 }))} className="rounded-lg bg-[#6D0B1E] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40">Next</button></div>
       </article>
     </> : accounts.map((account) => <article key={account.dbName} className="overflow-hidden rounded-2xl border border-[#6D0B1E]/10 bg-white shadow-sm">
@@ -191,15 +419,32 @@ function TransferFundsForm({ accounts, preferredFrom, onClose, onSaved }: { acco
   </div>
 }
 
-function ManualFinancialEntryForm({ onClose, onSaved, operatingExpense = false }: { onClose: () => void; onSaved: () => void; operatingExpense?: boolean }) {
+function ManualFinancialEntryForm({
+  onClose,
+  onSaved,
+  operatingExpense = false,
+  initialMovement = null,
+}: {
+  onClose: () => void
+  onSaved: () => void
+  operatingExpense?: boolean
+  initialMovement?: Movement | null
+}) {
+  const isEditing = Boolean(initialMovement)
   const [options, setOptions] = useState<CashbookOptions | null>(null)
-  const [direction, setDirection] = useState<'inflow' | 'outflow'>('outflow')
-  const [accountId, setAccountId] = useState('')
-  const [categoryId, setCategoryId] = useState('')
-  const [amount, setAmount] = useState('')
-  const [occurredAt, setOccurredAt] = useState(localDateTime)
-  const [description, setDescription] = useState('')
-  const [reference, setReference] = useState('')
+  const [direction, setDirection] = useState<'inflow' | 'outflow'>(
+    initialMovement?.movement_type === 'inflow' ? 'inflow' : 'outflow'
+  )
+  const [accountId, setAccountId] = useState(initialMovement?.financial_account_id ?? '')
+  const [categoryId, setCategoryId] = useState(initialMovement?.financial_category_id ?? '')
+  const [amount, setAmount] = useState(
+    initialMovement ? String(initialMovement.amount) : ''
+  )
+  const [occurredAt, setOccurredAt] = useState(() =>
+    initialMovement ? toLocalDateTimeInput(initialMovement.occurred_at) : localDateTime()
+  )
+  const [description, setDescription] = useState(initialMovement?.description ?? '')
+  const [reference, setReference] = useState(initialMovement?.reference_number ?? '')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
 
@@ -207,9 +452,11 @@ function ManualFinancialEntryForm({ onClose, onSaved, operatingExpense = false }
     cashbookRequest().then((data) => {
       const loaded = data as CashbookOptions
       setOptions(loaded)
-      setAccountId(loaded.accounts.find((account) => account.name === 'Visa')?.id ?? loaded.accounts[0]?.id ?? '')
+      if (!initialMovement) {
+        setAccountId(loaded.accounts.find((account) => account.name === 'Visa')?.id ?? loaded.accounts[0]?.id ?? '')
+      }
     }).catch((err: Error) => setError(err.message))
-  }, [])
+  }, [initialMovement])
 
   const categories = options?.categories.filter((category) => operatingExpense
     ? category.accounting_treatment === 'operating_expense' && (category.direction === 'outflow' || category.direction === 'both')
@@ -220,17 +467,37 @@ function ManualFinancialEntryForm({ onClose, onSaved, operatingExpense = false }
     setSaving(true)
     setError('')
     try {
-      await cashbookRequest({
-        action: 'entry',
-        id: crypto.randomUUID(),
-        account_id: accountId,
-        category_id: categoryId,
-        direction,
-        amount: Number(amount),
-        occurred_at: new Date(occurredAt).toISOString(),
-        description: description.trim(),
-        reference: reference.trim() || null,
-      })
+      if (initialMovement) {
+        const response = await fetch(`/api/financial-transactions/${initialMovement.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            account_id: accountId,
+            category_id: categoryId,
+            direction,
+            amount: Number(amount),
+            occurred_at: new Date(occurredAt).toISOString(),
+            description: description.trim(),
+            reference: reference.trim() || null,
+          }),
+        })
+        const json = await response.json()
+        if (!response.ok || !json.success) {
+          throw new Error(getReadableApiError(json.error, 'Unable to update the transaction.'))
+        }
+      } else {
+        await cashbookRequest({
+          action: 'entry',
+          id: crypto.randomUUID(),
+          account_id: accountId,
+          category_id: categoryId,
+          direction,
+          amount: Number(amount),
+          occurred_at: new Date(occurredAt).toISOString(),
+          description: description.trim(),
+          reference: reference.trim() || null,
+        })
+      }
       onSaved()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to record the entry.')
@@ -241,7 +508,7 @@ function ManualFinancialEntryForm({ onClose, onSaved, operatingExpense = false }
 
   return <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-[#21030A]/55 p-4" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) onClose() }}>
     <section role="dialog" aria-modal="true" aria-labelledby="manual-entry-title" className="w-full max-w-2xl rounded-2xl border border-[#6D0B1E]/10 bg-white p-5 shadow-2xl sm:p-6">
-      <div className="flex items-start justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[0.16em] text-[#6D0B1E]/60">Velis account</p><h2 id="manual-entry-title" className="mt-1 text-xl font-semibold text-[#2A040C]">{operatingExpense ? 'Operating expense' : 'Manual entry'}</h2><p className="mt-1 text-sm text-[#6D0B1E]/65">{operatingExpense ? 'Record an operating expense paid from Visa or Cash.' : 'Record money entering or leaving Visa or Cash.'}</p></div><button type="button" onClick={onClose} disabled={saving} aria-label="Close manual entry form" className="rounded-lg px-2 py-1 text-lg text-[#6D0B1E]/65 hover:bg-[#FAF7F8] disabled:opacity-40">×</button></div>
+      <div className="flex items-start justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-[0.16em] text-[#6D0B1E]/60">Velis account</p><h2 id="manual-entry-title" className="mt-1 text-xl font-semibold text-[#2A040C]">{isEditing ? 'Edit transaction' : operatingExpense ? 'Operating expense' : 'Manual entry'}</h2><p className="mt-1 text-sm text-[#6D0B1E]/65">{isEditing ? 'Update this manual entry in Visa or Cash.' : operatingExpense ? 'Record an operating expense paid from Visa or Cash.' : 'Record money entering or leaving Visa or Cash.'}</p></div><button type="button" onClick={onClose} disabled={saving} aria-label="Close manual entry form" className="rounded-lg px-2 py-1 text-lg text-[#6D0B1E]/65 hover:bg-[#FAF7F8] disabled:opacity-40">×</button></div>
       {error && <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-800">{error}</p>}
       {!options ? <p className="mt-5 text-sm text-[#6D0B1E]/60">Loading accounts and categories…</p> : <form onSubmit={submit} className="mt-5 space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
@@ -253,7 +520,7 @@ function ManualFinancialEntryForm({ onClose, onSaved, operatingExpense = false }
           <label className={labelClass}>Reference (optional)<input maxLength={150} value={reference} onChange={(event) => setReference(event.target.value)} className={fieldClass} /></label>
         </div>
         <label className={labelClass}>Notes<input required maxLength={500} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Describe this movement" className={fieldClass} /></label>
-        <div className="flex justify-end gap-2 border-t border-[#6D0B1E]/10 pt-4"><button type="button" onClick={onClose} disabled={saving} className="h-10 rounded-xl border border-[#6D0B1E]/15 px-4 text-sm font-medium text-[#6D0B1E] disabled:opacity-50">Cancel</button><button type="submit" disabled={saving || !accountId || !categoryId} className="h-10 rounded-xl bg-[#6D0B1E] px-4 text-sm font-semibold text-white hover:bg-[#530816] disabled:opacity-50">{saving ? 'Saving…' : 'Record entry'}</button></div>
+        <div className="flex justify-end gap-2 border-t border-[#6D0B1E]/10 pt-4"><button type="button" onClick={onClose} disabled={saving} className="h-10 rounded-xl border border-[#6D0B1E]/15 px-4 text-sm font-medium text-[#6D0B1E] disabled:opacity-50">Cancel</button><button type="submit" disabled={saving || !accountId || !categoryId} className="h-10 rounded-xl bg-[#6D0B1E] px-4 text-sm font-semibold text-white hover:bg-[#530816] disabled:opacity-50">{saving ? 'Saving…' : isEditing ? 'Save changes' : 'Record entry'}</button></div>
       </form>}
     </section>
   </div>

@@ -38,46 +38,97 @@ type SalesOrder = {
   items: VariantLine[]
 }
 
+type DirectSaleRow = {
+  id: string
+  order_number: string
+  direct_sale_date: string | null
+  created_at: string
+  financial_status: string
+  total_order_price: number | string
+  items: Array<{
+    id: string
+    quantity: number | string
+    item_name: string | null
+    sku_snapshot: string | null
+    unit_cost_expense: number | string
+    variant: {
+      id: string
+      sku: string
+      product_id: string
+      size: { name: string } | null
+      color: { name: string } | null
+    } | null
+  }>
+}
+
 export async function listSales(query: z.infer<typeof salesQuerySchema>) {
   const supabase = await createClient()
-  const from = (query.page - 1) * query.limit
-  const to = from + query.limit - 1
+  const to = query.page * query.limit - 1
+  let orders: SalesOrder[] = []
+  let orderCount = 0
+  if (query.type !== 'direct' && query.status !== 'paid' && query.status !== 'unpaid') {
+    let salesQuery = supabase
+      .from('shopify_orders')
+      .select(
+        'id, order_number, shopify_order_id, created_at, total_order_price, shipments:bosta_shipments!inner(id, type, state_code, state_value, updated_at), items:order_items(id, quantity, item_name, sku_snapshot, variant:product_variants(id, sku, product_id, size:product_sizes(name), color:product_colors(name)))',
+        { count: 'exact' }
+      )
+      .in('shipments.state_code', [45, 46])
+      .order('created_at', { ascending: false })
+      .range(0, to)
 
-  let salesQuery = supabase
-    .from('shopify_orders')
-    .select(
-      'id, order_number, shopify_order_id, created_at, total_order_price, shipments:bosta_shipments!inner(id, type, state_code, state_value, updated_at), items:order_items(id, quantity, item_name, sku_snapshot, variant:product_variants(id, sku, product_id, size:product_sizes(name), color:product_colors(name)))',
-      { count: 'exact' }
-    )
-    .in('shipments.state_code', [45, 46])
-    .order('created_at', { ascending: false })
-    .range(from, to)
-
-  // Filters are applied to the parent orders before pagination.
-  if (query.search) salesQuery = salesQuery.ilike('order_number', `%${query.search.replace(/[%_]/g, '\\$&')}%`)
-  if (query.status) salesQuery = salesQuery.eq('shipments.state_code', query.status === 'delivered' ? 45 : 46)
-  if (query.type === 'shopify') salesQuery = salesQuery.not('shopify_order_id', 'is', null)
-  if (query.type === 'bosta') salesQuery = salesQuery.is('shopify_order_id', null)
-  if (query.date_from) salesQuery = salesQuery.gte('created_at', `${query.date_from}T00:00:00Z`)
-  if (query.date_to) {
-    const nextDay = new Date(`${query.date_to}T00:00:00Z`)
-    nextDay.setUTCDate(nextDay.getUTCDate() + 1)
-    salesQuery = salesQuery.lt('created_at', nextDay.toISOString())
+    if (query.search) salesQuery = salesQuery.ilike('order_number', `%${query.search.replace(/[%_]/g, '\\$&')}%`)
+    if (query.status === 'delivered' || query.status === 'returned') {
+      salesQuery = salesQuery.eq('shipments.state_code', query.status === 'delivered' ? 45 : 46)
+    }
+    if (query.type === 'shopify') salesQuery = salesQuery.not('shopify_order_id', 'is', null)
+    if (query.type === 'bosta') salesQuery = salesQuery.is('shopify_order_id', null)
+    if (query.date_from) salesQuery = salesQuery.gte('created_at', `${query.date_from}T00:00:00Z`)
+    if (query.date_to) {
+      const nextDay = new Date(`${query.date_to}T00:00:00Z`)
+      nextDay.setUTCDate(nextDay.getUTCDate() + 1)
+      salesQuery = salesQuery.lt('created_at', nextDay.toISOString())
+    }
+    const { data, error, count } = await salesQuery
+    if (error) throw mapSalesError(error)
+    orders = (data ?? []) as unknown as SalesOrder[]
+    orderCount = count ?? 0
   }
-  const { data, error, count } = await salesQuery
 
-  if (error) throw mapSalesError(error)
+  let directSales: DirectSaleRow[] = []
+  let directSaleCount = 0
+  if ((!query.type || query.type === 'direct') && query.status !== 'delivered' && query.status !== 'returned') {
+    let directQuery = supabase
+      .from('shopify_orders')
+      .select(
+        'id, order_number, direct_sale_date, created_at, financial_status, total_order_price, items:order_items(id, quantity, item_name, sku_snapshot, unit_cost_expense, variant:product_variants(id, sku, product_id, size:product_sizes(name), color:product_colors(name)))',
+        { count: 'exact' }
+      )
+      .eq('order_source', 'direct')
+      .eq('direct_sale_status', 'completed')
+      .order('direct_sale_date', { ascending: false })
+      .order('created_at', { ascending: false })
+      .range(0, to)
 
-  const orders = (data ?? []) as unknown as SalesOrder[]
+    if (query.search) directQuery = directQuery.ilike('order_number', `%${query.search.replace(/[%_]/g, '\\$&')}%`)
+    if (query.status === 'paid' || query.status === 'unpaid') directQuery = directQuery.eq('financial_status', query.status)
+    if (query.date_from) directQuery = directQuery.gte('direct_sale_date', query.date_from)
+    if (query.date_to) directQuery = directQuery.lte('direct_sale_date', query.date_to)
+    const { data, error, count } = await directQuery
+    if (error) throw mapSalesError(error)
+    directSales = (data ?? []) as unknown as DirectSaleRow[]
+    directSaleCount = count ?? 0
+  }
+
   const orderIds = orders.map((order) => order.id)
   const profitByOrder = new Map<string, Record<string, unknown>>()
   const productIds = [
     ...new Set(
-      orders.flatMap((order) =>
+      [...orders.flatMap((order) =>
         order.items
           .map((item) => item.variant?.product_id)
           .filter((id): id is string => Boolean(id))
-      )
+      ), ...directSales.flatMap((sale) => sale.items.map((item) => item.variant?.product_id).filter((id): id is string => Boolean(id)))]
     ),
   ]
   const productNames = new Map<string, string>()
@@ -145,13 +196,59 @@ export async function listSales(query: z.infer<typeof salesQuerySchema>) {
     }
   })
 
+  const directItems = directSales.map((sale) => {
+    const saleDate = sale.direct_sale_date
+      ? `${sale.direct_sale_date}T12:00:00`
+      : sale.created_at
+    const items = sale.items.map((item) => {
+      const quantity = Number(item.quantity) || 0
+      const variant = item.variant
+      return {
+        id: item.id,
+        quantity,
+        item_name: item.item_name,
+        sku_snapshot: item.sku_snapshot,
+        variant: variant ? {
+          id: variant.id,
+          sku: variant.sku,
+          product_id: variant.product_id,
+          product: productNames.has(variant.product_id) ? { name: productNames.get(variant.product_id)! } : null,
+          size: variant.size,
+          color: variant.color,
+        } : null,
+      }
+    })
+    const revenue = sale.financial_status === 'paid' ? Number(sale.total_order_price) || 0 : 0
+    const cogs = sale.items.reduce((sum, item) => sum + (Number(item.quantity) || 0) * (Number(item.unit_cost_expense) || 0), 0)
+    return {
+      id: sale.id,
+      order_number: sale.order_number,
+      shopify_order_id: null,
+      created_at: saleDate,
+      type: 'Direct Sale',
+      final_status: sale.financial_status === 'paid' ? 'Paid' : 'Unpaid',
+      revenue,
+      logistic_cost: 0,
+      cogs,
+      profit_loss: revenue - cogs,
+      items,
+    }
+  })
+
+  const combined = [...items, ...directItems].sort((a, b) =>
+    new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+  )
+  const pageStart = (query.page - 1) * query.limit
+  const pageItems = combined.slice(pageStart, pageStart + query.limit)
+  const total = orderCount + directSaleCount
+
   return {
-    items,
+    items: pageItems,
     meta: {
       page: query.page,
       limit: query.limit,
-      total: count ?? 0,
-      totalPages: count ? Math.ceil(count / query.limit) : 0,
+      total,
+      totalPages: total ? Math.ceil(total / query.limit) : 0,
     },
   }
 }

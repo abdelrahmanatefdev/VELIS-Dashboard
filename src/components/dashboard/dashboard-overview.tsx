@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { getReadableApiError } from '@/lib/api/client-error'
+import DateRangePicker from '@/components/ui/date-range-picker'
 
 type Analytics = {
   totalInventoryPieces: number
@@ -11,10 +12,12 @@ type Analytics = {
   inventoryValue: number
   availableStockValue: number
   totalSalesRevenue: number
+  profitSalesRevenue: number
   deliveredOrdersCogs: number
   grossProfit: number
   netProfit: number
   allOrdersLogisticsCost: number
+  operatingExpenses: number
   recordedRefunds: number
   inProgressOrders: number
   returnedOrders: number
@@ -28,8 +31,9 @@ type Analytics = {
 const initialData: Analytics = {
   totalInventoryPieces: 0, totalPiecesSold: 0, availableStock: 0,
   inventoryValue: 0, availableStockValue: 0, totalSalesRevenue: 0,
+  profitSalesRevenue: 0,
   deliveredOrdersCogs: 0,
-  grossProfit: 0, netProfit: 0, allOrdersLogisticsCost: 0,
+  grossProfit: 0, netProfit: 0, allOrdersLogisticsCost: 0, operatingExpenses: 0,
   recordedRefunds: 0, inProgressOrders: 0, returnedOrders: 0,
   deliveredOrders: 0, returnRate: 0, damagedPieces: 0, underRepairPieces: 0,
   revenueRecords: [],
@@ -103,12 +107,18 @@ export default function DashboardOverview() {
   const [customFrom, setCustomFrom] = useState('')
   const [customTo, setCustomTo] = useState('')
   const [hoveredPoint, setHoveredPoint] = useState<number | null>(null)
+  const [profitFrom, setProfitFrom] = useState('')
+  const [profitTo, setProfitTo] = useState('')
 
   const load = useCallback(async () => {
     setLoading(true)
     setError('')
     try {
-      const response = await fetch('/api/dashboard', { cache: 'no-store' })
+      const params = new URLSearchParams()
+      if (profitFrom) params.set('profit_from', profitFrom)
+      if (profitTo) params.set('profit_to', profitTo)
+      const qs = params.toString()
+      const response = await fetch(`/api/dashboard${qs ? `?${qs}` : ''}`, { cache: 'no-store' })
       const json = await response.json()
       if (!response.ok || !json.success) throw new Error(getReadableApiError(json.error, 'Unable to load dashboard analytics.'))
       setData({ ...initialData, ...json.data })
@@ -117,7 +127,7 @@ export default function DashboardOverview() {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [profitFrom, profitTo])
 
   useEffect(() => { void load() }, [load])
 
@@ -171,11 +181,25 @@ export default function DashboardOverview() {
     </section>
 
     <section>
-      <div className="mb-3"><h2 className="text-sm font-semibold text-[#2A040C]">Profit overview</h2><p className="mt-1 text-xs text-[#6D0B1E]/55">Calculated from delivered orders, recorded COGS, Bosta fees, and recorded refunds.</p></div>
+      <div className="mb-3 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+        <div>
+          <h2 className="text-sm font-semibold text-[#2A040C]">Profit overview</h2>
+          <p className="mt-1 text-xs text-[#6D0B1E]/55">Calculated from delivered orders, recorded COGS, Bosta fees, and recorded refunds.</p>
+        </div>
+        <DateRangePicker
+          from={profitFrom}
+          to={profitTo}
+          onChange={(nextFrom, nextTo) => {
+            setProfitFrom(nextFrom)
+            setProfitTo(nextTo)
+          }}
+        />
+      </div>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        <MetricCard label="Revenue" value={data.totalSalesRevenue} hint="Recognized revenue across orders; delivered sales only" currency />
+        <MetricCard label="Revenue" value={data.profitSalesRevenue} hint="Recognized revenue across orders; delivered sales only" currency />
         <MetricCard label="COGS" value={data.deliveredOrdersCogs} hint="Cost of delivered order items" currency />
         <MetricCard label="Logistics" value={data.allOrdersLogisticsCost} hint="Recorded logistics costs across all orders" currency />
+        <MetricCard label="Operating expenses" value={data.operatingExpenses} hint="Operating expense" currency />
         <MetricCard label="Gross profit" value={data.grossProfit} hint="Delivered revenue − delivered COGS" accent currency />
         <MetricCard label="Estimated net profit" value={data.netProfit} hint="Gross profit − logistics across all orders − recorded refunds" currency />
       </div>
@@ -189,14 +213,14 @@ export default function DashboardOverview() {
         </div>
         <div className="mt-4 flex flex-wrap gap-3">{period === 'Day' && <label className="text-xs text-[#6D0B1E]/70">Day <input type="date" value={anchor} onChange={(event) => setAnchor(event.target.value)} className="ml-2 rounded-lg border border-[#6D0B1E]/15 px-2 py-1.5 text-[#2A040C]" /></label>}{period === 'Week' && <label className="text-xs text-[#6D0B1E]/70">Week of <input type="date" value={anchor} onChange={(event) => setAnchor(event.target.value)} className="ml-2 rounded-lg border border-[#6D0B1E]/15 px-2 py-1.5 text-[#2A040C]" /></label>}{period === 'Month' && <label className="text-xs text-[#6D0B1E]/70">Month <input type="month" value={anchor.slice(0, 7)} onChange={(event) => setAnchor(`${event.target.value}-01`)} className="ml-2 rounded-lg border border-[#6D0B1E]/15 px-2 py-1.5 text-[#2A040C]" /></label>}{period === 'Year' && <label className="text-xs text-[#6D0B1E]/70">Year <input type="number" min="2000" max="2100" value={Number(anchor.slice(0, 4))} onChange={(event) => setAnchor(`${event.target.value}-01-01`)} className="ml-2 w-24 rounded-lg border border-[#6D0B1E]/15 px-2 py-1.5 text-[#2A040C]" /></label>}{period === 'Custom Date Range' && <><label className="text-xs text-[#6D0B1E]/70">From <input type="date" value={customFrom} onChange={(event) => setCustomFrom(event.target.value)} className="ml-2 rounded-lg border border-[#6D0B1E]/15 px-2 py-1.5 text-[#2A040C]" /></label><label className="text-xs text-[#6D0B1E]/70">To <input type="date" value={customTo} onChange={(event) => setCustomTo(event.target.value)} className="ml-2 rounded-lg border border-[#6D0B1E]/15 px-2 py-1.5 text-[#2A040C]" /></label></>}</div>
         <div className="relative mt-5 h-64 pl-12 sm:h-72 sm:pl-14">
-          <div className="absolute inset-y-2 left-0 flex w-10 flex-col justify-between pb-7 text-right text-[9px] text-[#2A040C]/45 sm:w-12 sm:text-[10px]">{[1,.75,.5,.25,0].map((ratio) => <span key={ratio}>{Math.round(maxRevenue * ratio).toLocaleString()}</span>)}</div>
+          <div className="absolute inset-y-2 left-0 flex w-10 flex-col justify-between pb-7 text-right text-[9px] text-[#2A040C]/45 sm:w-12 sm:text-[10px]">{[1, .75, .5, .25, 0].map((ratio) => <span key={ratio}>{Math.round(maxRevenue * ratio).toLocaleString()}</span>)}</div>
           {chart.points.length ? <><svg viewBox="0 0 1000 205" preserveAspectRatio="none" className="absolute inset-0 h-[calc(100%-28px)] w-full pl-12 sm:pl-14" onMouseLeave={() => setHoveredPoint(null)}>
-            <defs><linearGradient id="monthly-revenue-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#8DD6F5" stopOpacity=".52"/><stop offset="100%" stopColor="#8DD6F5" stopOpacity=".02"/></linearGradient></defs>
-            {[0,.25,.5,.75,1].map((ratio) => <line key={ratio} x1="0" x2="1000" y1={ratio*190+5} y2={ratio*190+5} stroke="#64748B" strokeOpacity=".2" strokeDasharray="4 5"/>)}
-            <path d={areaPath} fill="url(#monthly-revenue-fill)" className="transition-all duration-500"/><path d={revenuePath} fill="none" stroke="#438EAA" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" className="transition-all duration-500"/>
-            {chart.points.map((point,index) => { const x=index/Math.max(1,chart.points.length-1)*1000; const y=200-point.revenue/maxRevenue*180; return <g key={point.key} onMouseEnter={() => setHoveredPoint(index)} onFocus={() => setHoveredPoint(index)} tabIndex={0} role="button" aria-label={`${point.fullLabel}, ${money(point.revenue)}`}><line x1={x} x2={x} y1="0" y2="205" stroke="#2A040C" strokeOpacity={hoveredPoint===index?.55:0} strokeWidth="1" vectorEffect="non-scaling-stroke"/><circle cx={x} cy={y} r={hoveredPoint===index?5:3} fill="#438EAA" stroke="white" strokeWidth="2" vectorEffect="non-scaling-stroke"/><rect x={x-18} y="0" width="36" height="205" fill="transparent"/></g> })}
-          </svg>{hoveredPoint!==null&&chart.points[hoveredPoint]&&<div className="pointer-events-none absolute left-1/2 top-3 z-10 w-56 -translate-x-1/2 rounded-xl border border-[#6D0B1E]/10 bg-white p-3 shadow-lg sm:left-[55%]"><p className="text-[10px] text-[#2A040C]/55">{chart.points[hoveredPoint].fullLabel}</p><p className="mt-1 text-xs text-[#2A040C]/65">Revenue</p><p className="text-lg font-semibold text-[#2A040C]">{money(chart.points[hoveredPoint].revenue)}</p><p className="mt-1 text-[10px] text-[#2A040C]/55">Previous: {money(chart.points[hoveredPoint].previousRevenue)}</p></div>}</>:<div className="grid h-full place-items-center rounded-xl border border-dashed border-[#6D0B1E]/15 text-sm text-[#6D0B1E]/55">No recognized revenue for this period</div>}
-          <div className="absolute bottom-0 left-12 right-0 flex justify-between text-[9px] text-[#2A040C]/45 sm:left-14">{chart.points.filter((_,index)=>index===0||index===chart.points.length-1||index%Math.max(1,Math.floor(chart.points.length/5))===0).map((point,index)=><span key={`${point.key}-${index}`}>{point.label}</span>)}</div>
+            <defs><linearGradient id="monthly-revenue-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#8DD6F5" stopOpacity=".52" /><stop offset="100%" stopColor="#8DD6F5" stopOpacity=".02" /></linearGradient></defs>
+            {[0, .25, .5, .75, 1].map((ratio) => <line key={ratio} x1="0" x2="1000" y1={ratio * 190 + 5} y2={ratio * 190 + 5} stroke="#64748B" strokeOpacity=".2" strokeDasharray="4 5" />)}
+            <path d={areaPath} fill="url(#monthly-revenue-fill)" className="transition-all duration-500" /><path d={revenuePath} fill="none" stroke="#438EAA" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" className="transition-all duration-500" />
+            {chart.points.map((point, index) => { const x = index / Math.max(1, chart.points.length - 1) * 1000; const y = 200 - point.revenue / maxRevenue * 180; return <g key={point.key} onMouseEnter={() => setHoveredPoint(index)} onFocus={() => setHoveredPoint(index)} tabIndex={0} role="button" aria-label={`${point.fullLabel}, ${money(point.revenue)}`}><line x1={x} x2={x} y1="0" y2="205" stroke="#2A040C" strokeOpacity={hoveredPoint === index ? .55 : 0} strokeWidth="1" vectorEffect="non-scaling-stroke" /><circle cx={x} cy={y} r={hoveredPoint === index ? 5 : 3} fill="#438EAA" stroke="white" strokeWidth="2" vectorEffect="non-scaling-stroke" /><rect x={x - 18} y="0" width="36" height="205" fill="transparent" /></g> })}
+          </svg>{hoveredPoint !== null && chart.points[hoveredPoint] && <div className="pointer-events-none absolute left-1/2 top-3 z-10 w-56 -translate-x-1/2 rounded-xl border border-[#6D0B1E]/10 bg-white p-3 shadow-lg sm:left-[55%]"><p className="text-[10px] text-[#2A040C]/55">{chart.points[hoveredPoint].fullLabel}</p><p className="mt-1 text-xs text-[#2A040C]/65">Revenue</p><p className="text-lg font-semibold text-[#2A040C]">{money(chart.points[hoveredPoint].revenue)}</p><p className="mt-1 text-[10px] text-[#2A040C]/55">Previous: {money(chart.points[hoveredPoint].previousRevenue)}</p></div>}</> : <div className="grid h-full place-items-center rounded-xl border border-dashed border-[#6D0B1E]/15 text-sm text-[#6D0B1E]/55">No recognized revenue for this period</div>}
+          <div className="absolute bottom-0 left-12 right-0 flex justify-between text-[9px] text-[#2A040C]/45 sm:left-14">{chart.points.filter((_, index) => index === 0 || index === chart.points.length - 1 || index % Math.max(1, Math.floor(chart.points.length / 5)) === 0).map((point, index) => <span key={`${point.key}-${index}`}>{point.label}</span>)}</div>
         </div>
       </article>
 
@@ -204,7 +228,7 @@ export default function DashboardOverview() {
         <h2 className="font-semibold text-[#2A040C]">Order outcomes</h2><p className="mt-1 text-xs text-[#6D0B1E]/55">Final statuses only</p>
         <div className="mt-5 flex items-center gap-5">
           <div className="grid h-28 w-28 shrink-0 place-items-center rounded-full" style={{ background: `conic-gradient(#6D0B1E 0 ${deliveredShare}%, #E8BFC7 ${deliveredShare}% 100%)` }}><div className="grid h-[76px] w-[76px] place-items-center rounded-full bg-white text-center"><span className="text-lg font-semibold text-[#2A040C]">{completedOrders}</span><span className="text-[9px] uppercase tracking-wide text-[#6D0B1E]/55">closed</span></div></div>
-          <div className="space-y-3 text-xs"><p className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-[#6D0B1E]"/><span className="text-[#6D0B1E]/65">Delivered</span><strong className="ml-auto text-[#2A040C]">{data.deliveredOrders}</strong></p><p className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-[#E8BFC7]"/><span className="text-[#6D0B1E]/65">Returned</span><strong className="ml-auto text-[#2A040C]">{data.returnedOrders}</strong></p><p className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-[#C99A4A]"/><span className="text-[#6D0B1E]/65">In progress</span><strong className="ml-auto text-[#2A040C]">{data.inProgressOrders}</strong></p></div>
+          <div className="space-y-3 text-xs"><p className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-[#6D0B1E]" /><span className="text-[#6D0B1E]/65">Delivered</span><strong className="ml-auto text-[#2A040C]">{data.deliveredOrders}</strong></p><p className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-[#E8BFC7]" /><span className="text-[#6D0B1E]/65">Returned</span><strong className="ml-auto text-[#2A040C]">{data.returnedOrders}</strong></p><p className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-[#C99A4A]" /><span className="text-[#6D0B1E]/65">In progress</span><strong className="ml-auto text-[#2A040C]">{data.inProgressOrders}</strong></p></div>
         </div>
         <div className="mt-6 rounded-xl bg-[#FAF7F8] p-3"><div className="flex justify-between text-xs"><span className="text-[#6D0B1E]/65">Return rate</span><strong className="text-[#6D0B1E]">{data.returnRate.toFixed(1)}%</strong></div><div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#6D0B1E]/10"><div className="h-full rounded-full bg-[#6D0B1E]" style={{ width: `${Math.min(100, data.returnRate)}%` }} /></div></div>
       </article>
